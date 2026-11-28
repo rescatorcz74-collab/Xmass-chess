@@ -1954,6 +1954,34 @@ function createChessEngine() {
       return D;
     }
 
+    function angelBase(d, P, fur) {
+        const GH = '#ffe98a';
+        // vysoká křídla za zády
+        d.spoly([[13, 14], [9.5, 3.5], [6, 4.5], [3.5, 10], [4.5, 17], [8, 22], [12, 23], [13.5, 19]], P.gold, P.goldS, GH);
+        d.line(9, 6, 12, 15, P.goldS); d.line(6, 10, 11, 18, P.goldS); d.line(5, 15, 10, 21, P.goldS);
+        d.spoly([[19, 14], [22.5, 3.5], [26, 4.5], [28.5, 10], [27.5, 17], [24, 22], [20, 23], [18.5, 19]], P.gold, P.goldS, GH);
+        d.line(23, 6, 20, 15, P.goldS); d.line(26, 10, 21, 18, P.goldS); d.line(27, 15, 22, 21, P.goldS);
+        // dlouhé štíhlé šaty
+        d.spoly([[13.5, 12.5], [18.5, 12.5], [19.5, 19], [24.5, 30], [7.5, 30], [12.5, 19]], P.red, P.redS, P.redH);
+        if (fur) { d.rect(8, 28, 16, 3, P.white); d.rect(20, 28, 4, 3, P.whiteS); d.rect(13, 12, 6, 2, P.white); }
+        else { d.rect(8, 29, 16, 2, P.gold); d.rect(20, 29, 4, 2, P.goldS); d.rect(13, 12, 6, 1, P.gold); }
+        d.rect(13, 18, 7, 1, P.gold);
+        d.line(16, 19, 16, fur ? 27 : 28, P.gold);
+        // splývavé rukávy
+        d.poly([[13, 13.5], [10.5, 20], [13, 20.5]], P.redS);
+        d.poly([[19, 13.5], [21.5, 20], [19, 20.5]], P.redS);
+        // hlava – menší, dlouhé vlasy
+        d.rect(12, 7, 2, 7, P.hair); d.rect(18, 7, 2, 7, P.hairS);
+        d.sell(16, 7.6, 3.6, 3.6, P.hair, P.hairS);
+        d.sell(16, 8.4, 2.6, 2.8, P.skin, P.skinS);
+        d.dots([[15, 8], [17, 8]], P.eye); d.px(16, 10, P.cheek);
+        d.px(16, 11, P.skinS);
+        // svatozář
+        d.ell(16, 2.6, 4, 1.3, P.gold);
+        for (let x = 15; x <= 17; x++) d.clear(x, 2);
+        d.px(19, 3, P.goldS);
+      }
+
     const XMAS_DRAW = {
       // ---------------- LEDOVÉ KRÁLOVSTVÍ ----------------
       0: {
@@ -2068,112 +2096,83 @@ function createChessEngine() {
       },
       // ---------------- SANTA A PŘÁTELÉ ----------------
       1: {
-        1(d, P) { // perníček s polevou
-          d.sell(13, 26.5, 2.7, 3.7, P.ging, P.gingS, P.gingH);
-          d.sell(19, 26.5, 2.7, 3.7, P.ging, P.gingS, P.gingH);
-          d.sell(10, 19.2, 3.6, 1.9, P.ging, P.gingS, P.gingH);
-          d.sell(22, 19.2, 3.6, 1.9, P.ging, P.gingS, P.gingH);
-          d.spoly([[12, 17], [20, 17], [21, 25], [11, 25]], P.ging, P.gingS, P.gingH);
-          d.sell(16, 13.2, 4.6, 4.4, P.ging, P.gingS, P.gingH);
-          // poleva
+        1(d, P) { // perníček v červené polevě
+          d.sell(13, 26.5, 2.7, 3.7, P.red, P.redS, P.redH);
+          d.sell(19, 26.5, 2.7, 3.7, P.red, P.redS, P.redH);
+          d.sell(10, 19.2, 3.6, 1.9, P.red, P.redS, P.redH);
+          d.sell(22, 19.2, 3.6, 1.9, P.red, P.redS, P.redH);
+          d.spoly([[12, 17], [20, 17], [21, 25], [11, 25]], P.red, P.redS, P.redH);
+          d.sell(16, 13.2, 4.6, 4.4, P.red, P.redS, P.redH);
           d.dots([[7, 18], [8, 19], [7, 20], [25, 18], [24, 19], [25, 20]], P.white);
           d.dots([[11, 28], [12, 29], [13, 28], [14, 29], [18, 29], [19, 28], [20, 29], [21, 28]], P.white);
           d.dots([[14, 15], [15, 16], [16, 16], [17, 16], [18, 15]], P.white);
-          d.dots([[14, 12], [18, 12]], P.black);
-          d.dots([[13, 14], [19, 14]], P.cheek);
-          d.px(16, 19, P.red); d.px(16, 21, P.green); d.px(16, 23, P.red);
+          d.dots([[14, 12], [18, 12]], P.white); d.dots([[14, 11], [18, 11]], P.black);
+          d.px(16, 19, P.white); d.px(16, 21, P.gold); d.px(16, 23, P.white);
         },
-        4(d, P) { // komín se sněhem
-          d.srect(6, 28, 20, 3, P.brickS, P.black, P.brick);
-          d.srect(9, 12, 14, 16, P.brick, P.brickS, P.brickH);
-          for (const y of [15, 18, 21, 24, 27]) d.rect(9, y, 14, 1, P.mortar);
+        4(d, P) { // komín z jasně červených cihel
+          const B = '#d9252f', BS = '#911219', BH = '#ff6b5f';
+          d.srect(6, 28, 20, 3, BS, P.black, B);
+          d.srect(9, 12, 14, 16, B, BS, BH);
+          for (const y of [15, 18, 21, 24, 27]) d.rect(9, y, 14, 1, P.white);
           for (let row = 0; row < 5; row++) {
             const y0 = 12 + row * 3;
             const xs = row % 2 ? [12, 17, 21] : [10, 15, 19];
-            for (const x of xs) d.rect(x, y0, 1, row === 0 ? 3 : 2, P.mortar);
+            for (const x of xs) d.rect(x, y0, 1, row === 0 ? 3 : 2, P.white);
           }
-          d.srect(7, 9, 18, 3, P.brickS, P.black, P.brick);
+          d.srect(7, 9, 18, 3, BS, P.black, B);
           d.ell(16, 8.6, 9.2, 2.2, P.white);
           d.rect(8, 9, 2, 2, P.white); d.px(13, 11, P.white); d.px(21, 11, P.white); d.px(21, 12, P.white);
           d.rect(18, 8, 6, 1, P.whiteS);
-          // obláček kouře
           d.sell(19.5, 4.6, 2.6, 2, P.smoke, P.smokeS);
           d.sell(23, 2.4, 1.8, 1.4, P.smoke, P.smokeS);
-          // cesmína
           d.dots([[13, 19], [14, 18], [15, 19], [17, 19], [18, 18], [19, 19], [14, 20], [18, 20]], P.green);
-          d.dots([[15, 20], [16, 19], [17, 20], [16, 21]], P.red);
+          d.dots([[15, 20], [16, 19], [17, 20], [16, 21]], P.gold);
         },
-        2(d, P) { // sob s červeným nosem
+        2(d, P) { // sob s červeným nosem a červeno-bílou šálou
           d.srect(8, 27, 16, 4, P.red, P.redS, P.redH);
           d.rect(8, 27, 16, 2, P.white); d.rect(20, 27, 4, 2, P.whiteS);
-          // parohy
           d.line(16, 9, 14, 2, P.antler); d.line(15, 5, 12, 3, P.antler); d.line(14, 2, 13, 0, P.antler);
           d.line(19, 9, 21, 2, P.antlerS); d.line(20, 5, 23, 3, P.antlerS); d.line(21, 2, 22, 0, P.antlerS);
-          // hlava a krk
           d.spoly([[22, 27], [22.5, 18], [21, 13], [18, 9], [14, 9], [9, 12], [6, 15], [6, 18.5], [10, 19.5], [13, 18.5], [14.5, 22], [12, 27]], P.fur, P.furS, P.furH);
           d.poly([[19, 11], [24, 9], [21.5, 13]], P.furS);
           d.sell(8.5, 16.5, 2.8, 2.2, P.furH, P.fur);
           d.sell(5.6, 15.4, 2.3, 2.1, P.nose, P.redS, P.redH);
           d.px(4, 14, P.white);
           d.px(13, 12, P.eye); d.px(12, 12, P.white);
-          // postroj se zvonečkem
-          d.line(14, 21, 22, 19, P.red); d.line(14, 22, 22, 20, P.redS);
-          d.sell(15.5, 24, 1.7, 1.6, P.gold, P.goldS); d.px(15, 25, P.black);
+          for (let x = 13; x <= 23; x++) { const y = Math.round(21.5 - (x - 13) * 0.25); const c = (x >> 1) % 2 ? P.white : P.red; d.rect(x, y, 1, 3, c); }
+          d.rect(13, 24, 3, 3, P.red); d.px(14, 25, P.white); d.px(13, 26, P.white);
         },
-        3(d, P) { // skřítek s prakem na cukroví
-          // nohy – pruhované punčochy a boty
+        3(d, P) { // skřítek v červeno-bílém s prakem
           for (let y = 27; y < 30; y++) { const c = y % 2 ? P.white : P.red; d.rect(12, y, 3, 1, c); d.rect(18, y, 3, 1, c); }
-          d.rect(10, 30, 5, 1, P.greenS); d.rect(18, 30, 5, 1, P.greenS); d.px(10, 29, P.greenS); d.px(22, 29, P.greenS);
-          // kabátek
-          d.spoly([[12, 18], [20, 18], [23, 27.5], [9, 27.5]], P.green, P.greenS, P.greenH);
-          d.dots([[9, 27], [11, 26], [13, 27], [15, 26], [17, 27], [19, 26], [21, 27]], P.greenS);
+          d.rect(10, 30, 5, 1, P.black); d.rect(18, 30, 5, 1, P.black); d.px(10, 29, P.black); d.px(22, 29, P.black);
+          d.spoly([[12, 18], [20, 18], [23, 27.5], [9, 27.5]], P.red, P.redS, P.redH);
+          d.rect(9, 26, 15, 2, P.white); d.rect(20, 26, 4, 2, P.whiteS);
           d.rect(11, 22, 10, 1, P.black); d.px(16, 22, P.gold); d.px(15, 22, P.gold);
-          // ruka dole
-          d.line(12, 19, 10, 23, P.green); d.line(11, 19, 9, 23, P.green); d.px(9, 24, P.skin);
-          // ruka nahoře s prakem
-          d.line(20, 19, 23, 15, P.green); d.line(21, 19, 24, 15, P.green);
+          d.rect(15, 18, 2, 4, P.white);
+          d.line(12, 19, 10, 23, P.red); d.line(11, 19, 9, 23, P.redS); d.px(9, 24, P.skin);
+          d.line(20, 19, 23, 15, P.red); d.line(21, 19, 24, 15, P.redS);
           d.px(24, 14, P.skin); d.px(23, 14, P.skin);
           d.line(25, 16, 25, 13, P.wood); d.line(25, 13, 23, 10, P.wood); d.line(25, 13, 27, 10, P.wood);
-          d.line(23, 10, 27, 10, P.red);
-          // cukrátko v letu
+          d.line(23, 10, 27, 10, P.white);
           d.sell(28.5, 6.5, 1.8, 1.8, P.red, P.redS); d.px(28, 6, P.white); d.px(29, 7, P.white);
-          // hlava a uši
           d.poly([[13, 13], [9, 10.5], [12.5, 16]], P.skin); d.px(10, 11, P.skinS);
           d.poly([[19, 13], [23, 10.5], [19.5, 16]], P.skinS);
           d.sell(16, 14.6, 3.8, 3.7, P.skin, P.skinS);
           d.dots([[15, 14], [17, 14]], P.black);
           d.dots([[13, 15], [19, 15]], P.cheek);
           d.px(16, 16, P.redS);
-          // čepice se zvonečkem
-          d.spoly([[11.5, 12], [20.5, 12], [17.5, 4], [15, 3]], P.green, P.greenS, P.greenH);
-          d.poly([[15, 3], [17.5, 4.2], [21, 2.5], [20.5, 1.5]], P.green);
-          d.sell(21.6, 2, 1.5, 1.5, P.gold, P.goldS);
-          d.rect(11, 11, 10, 2, P.red); d.rect(18, 11, 3, 2, P.redS);
+          d.spoly([[11.5, 12], [20.5, 12], [17.5, 4], [15, 3]], P.red, P.redS, P.redH);
+          d.poly([[15, 3], [17.5, 4.2], [21, 2.5], [20.5, 1.5]], P.red);
+          d.sell(21.6, 2, 1.6, 1.6, P.white, P.whiteS);
+          d.srect(11, 11, 10, 2, P.white, P.whiteS);
         },
-        5(d, P) { // anděl
-          // křídla
-          d.spoly([[11, 16], [4, 10], [1.5, 15], [3, 21], [11, 22]], P.wing, P.wingS, P.wing);
-          d.line(4, 14, 10, 17, P.wingS); d.line(4, 18, 10, 20, P.wingS);
-          d.spoly([[21, 16], [28, 10], [30.5, 15], [29, 21], [21, 22]], P.wing, P.wingS, P.wing);
-          d.line(28, 14, 22, 17, P.wingS); d.line(28, 18, 22, 20, P.wingS);
-          // šaty
-          d.spoly([[12.5, 15], [19.5, 15], [25, 30], [7, 30]], P.white, P.whiteS, P.white);
-          d.rect(7, 29, 18, 2, P.gold); d.rect(20, 29, 5, 2, P.goldS);
-          d.rect(13, 20, 7, 1, P.gold);
-          d.line(16, 21, 16, 28, P.whiteS);
-          // ruce s hvězdičkou
-          d.dots([[14, 18], [18, 18]], P.skin);
-          d.dots([[16, 15], [14, 16], [15, 16], [16, 16], [17, 16], [18, 16], [15, 17], [16, 17], [17, 17], [15, 18], [17, 18]], P.gold);
-          // vlasy a obličej
-          d.sell(16, 9.4, 4.6, 4.6, P.hair, P.hairS);
-          d.rect(11, 9, 2, 6, P.hair); d.rect(19, 9, 2, 6, P.hairS);
-          d.sell(16, 10.2, 3.3, 3.4, P.skin, P.skinS);
-          d.dots([[15, 10], [17, 10]], P.eye); d.px(16, 12, P.cheek);
-          d.dots([[14, 11], [18, 11]], P.cheek);
-          // svatozář
-          d.ell(16, 2.6, 4.6, 1.6, P.gold);
-          for (let x = 14; x <= 18; x++) d.clear(x, 2);
-          d.px(19, 3, P.goldS); d.px(20, 2, P.goldS);
+        5(d, P) { // anděl se zlatými křídly a žezlem
+          angelBase(d, P, false);
+          d.line(22, 9, 22, 29, P.white);
+          d.dots([[22, 3], [21, 4], [22, 4], [23, 4], [19, 5], [20, 5], [21, 5], [22, 5], [23, 5], [24, 5], [25, 5], [20, 6], [21, 6], [22, 6], [23, 6], [24, 6], [21, 7], [22, 7], [23, 7], [20, 8], [21, 8], [23, 8], [24, 8]], P.white);
+          d.dots([[22, 5], [21, 6], [22, 6], [23, 6]], P.gold);
+          d.dots([[21, 17], [21, 18]], P.skin);
+          d.dots([[15, 16], [16, 16]], P.skin);
         },
         6(d, P) { // Santa
           // boty

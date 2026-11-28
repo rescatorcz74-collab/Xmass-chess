@@ -1,6 +1,6 @@
 // Service worker – díky němu šachy fungují i bez internetu a dají se přidat na plochu.
 // Při každé nové verzi stačí změnit číslo verze, aby si telefony stáhly novinky.
-const CACHE = 'vanocni-sachy-v1.1';
+const CACHE = 'vanocni-sachy-v1.2';
 const CORE = [
   './',
   './index.html',

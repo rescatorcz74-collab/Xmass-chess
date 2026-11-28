@@ -1,6 +1,6 @@
 # ❄ Vánoční šachy 🎅
 
-Santa a jeho přátelé proti Ledovému království – šachy ve stylu osmibitových počítačů. Česky i anglicky. Verze 1.1.
+Santa a jeho přátelé proti Ledovému království – šachy ve stylu osmibitových počítačů. Česky i anglicky. Verze 1.2.
 
 - **Česky:** `https://VAS-UZIVATEL.github.io/vanocni-sachy/`
 - **Anglicky:** `https://VAS-UZIVATEL.github.io/vanocni-sachy/en/`
