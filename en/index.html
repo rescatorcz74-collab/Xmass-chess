@@ -469,8 +469,9 @@
       <div class="about">
         <p>Santa and his friends against the Ice Kingdom. Classic chess in the style of 1980s 8-bit computers.</p>
         <p><b>Controls:</b> tap a piece, then tap where it should go (or drag it). Keyboard or remote: arrows, OK/Enter, Back/Esc = menu.</p>
-        <p><b>Strength:</b> levels 1–4 make human-like mistakes, 5–8 play at full strength with more thinking time.</p>
+        <p><b>Strength:</b> levels 1–4 make human-like mistakes, 5–8 play at full strength with more thinking time, and level 9 is Stockfish – one of the strongest chess programs in the world.</p>
         <p><b>Idea and testing:</b> George Rescator (Jiri Smejc)<br><b>Program and chess engine:</b> Claude (Anthropic)</p>
+        <p><b>Level 9 and hints:</b> Stockfish (stockfishchess.org), web version Stockfish.js – GPL v3 license, source code at github.com/nmrugg/stockfish.js</p>
         <p style="color:var(--dim)">© <span id="about-year">2026</span></p>
       </div>
       <button type="button" class="btn big-btn" id="btn-about-close">✔ BACK</button>
@@ -1669,8 +1670,9 @@ function createChessEngine() {
     'use strict';
     const R = createChessEngine();          // pravidla a stav partie
     const START = R.START_FEN;
-    const LEVEL_NAMES = ['', 'SNOWFLAKE', 'SNOWMAN', 'GINGERBREAD', 'ELF', 'REINDEER', 'ANGEL', 'SNOW QUEEN', 'KING FROST'];
-    const LEVEL_DESC = ['', 'novice', 'beginner', 'amateur', 'club player', 'advanced', 'expert', 'candidate master', 'master'];
+    const LEVEL_NAMES = ['', 'SNOWFLAKE', 'SNOWMAN', 'GINGERBREAD', 'ELF', 'REINDEER', 'ANGEL', 'SNOW QUEEN', 'KING FROST', 'GRANDMASTER'];
+    const LEVEL_DESC = ['', 'novice', 'beginner', 'amateur', 'club player', 'advanced', 'expert', 'candidate master', 'master', 'Stockfish'];
+    const MAX_LEVEL = 9, SF_LEVEL = 9;
     const SIDE_ICE = 'ICE KINGDOM', SIDE_SANTA = 'SANTA';
     const TV_MODE = /RetroChessTV|XmasChessTV/i.test(navigator.userAgent) || /[?&]tv\b/.test(location.search);
     if (TV_MODE) document.body.classList.add('tv');
@@ -2305,7 +2307,7 @@ function createChessEngine() {
     let drag = null;
     let thinking = false, thinkId = 0, thinkStart = 0, thinkTarget = 0;
     // nejkratší doba „přemýšlení“ podle úrovně (ms) – 7 a 8 přemýšlí skutečně déle samy
-    const THINK_MS = [0, 600, 800, 1000, 1300, 1700, 2200, 2800, 3500];
+    const THINK_MS = [0, 600, 800, 1000, 1300, 1700, 2200, 2800, 3500, 2600];
     let lastInfo = null;
     let pendingPromo = null;
 
@@ -2392,13 +2394,125 @@ function createChessEngine() {
       thinkTarget = base * (0.75 + Math.random() * 0.5);
       lastInfo = null;
       renderAll();
-      engineRequest({ type: 'search', id: thinkId, startFen: game.startFen, moves: game.moves.slice(), level: game.level, czech: S.notation === 'cz' });
+      const id = thinkId;
+      const req = { type: 'search', id, startFen: game.startFen, moves: game.moves.slice(), level: Math.min(game.level, 8), czech: S.notation === 'cz' };
+      hintRequest = 0;
+      if (game.level === SF_LEVEL) {
+        thinkTarget = 0;
+        sfSearch({
+          startFen: req.startFen, moves: req.moves, movetime: SF_MOVETIME,
+          info: i => onWorkerMessage({ data: { type: 'info', id, depth: i.depth, score: i.score, nodes: i.nodes, pv: i.pv } }),
+          done: (mv, last) => onWorkerMessage({ data: { type: 'best', id, move: mv, score: last ? last.score : 0, depth: last ? last.depth : 0, nodes: last ? last.nodes : 0 } }),
+          fail: () => { sfNotice(); engineRequest(req); }
+        });
+        return;
+      }
+      engineRequest(req);
     }
     function cancelThinking() {
       if (thinking || hintRequest) {
         thinking = false; hintRequest = 0; thinkId++;
+        sfStop();
         resetWorker();
       }
+    }
+
+    // =========================================================
+    //  STOCKFISH – úroveň 9 a rady (samostatný soubor vedle hry, GPL v3)
+    // =========================================================
+    const SF_FILE = '../stockfish/stockfish-19-lite-single.js';
+    const SF_MOVETIME = 2500, SF_HINT_MS = 1500;
+    const sf = { w: null, ready: false, failed: false, cur: null, next: null, timer: 0, pvE: null };
+    function sfStart() {
+      if (sf.w || sf.failed) return;
+      if (!SF_FILE || SF_FILE.indexOf('SF_FILE') >= 0 || location.protocol === 'file:') { sf.failed = true; return; }
+      try { sf.w = new Worker(SF_FILE); } catch (e) { sf.failed = true; return; }
+      sf.w.onmessage = e => sfLine(String(e.data));
+      sf.w.onerror = () => sfFail();
+      sf.w.postMessage('uci');
+      sf.timer = setTimeout(() => { if (!sf.ready) sfFail(); }, 20000);
+    }
+    function sfFail() {
+      sf.failed = true; sf.ready = false;
+      clearTimeout(sf.timer);
+      if (sf.w) { try { sf.w.terminate(); } catch (e) {} }
+      sf.w = null;
+      const list = [sf.cur, sf.next];
+      sf.cur = sf.next = null;
+      for (const c of list) if (c && !c.cancelled) c.fail();
+    }
+    function sfPump() {
+      if (!sf.ready || sf.cur || !sf.next) return;
+      const c = sf.next; sf.next = null; sf.cur = c;
+      c.last = null;
+      sf.w.postMessage('position fen ' + c.startFen + (c.moves.length ? ' moves ' + c.moves.join(' ') : ''));
+      sf.w.postMessage('go movetime ' + c.movetime);
+      c.watch = setTimeout(() => { if (sf.cur === c) sfFail(); }, c.movetime + 15000);
+    }
+    function sfPv(c, uciList) {
+      try {
+        if (!sf.pvE) sf.pvE = createChessEngine();
+        const E = sf.pvE, out = [], czech = S.notation === 'cz';
+        E.loadFen(c.startFen);
+        for (const u of c.moves) E.makeMove(E.moveFromUci(u));
+        for (const u of uciList.slice(0, 6)) {
+          const m = E.moveFromUci(u);
+          if (!m) break;
+          out.push(E.san(m, czech));
+          if (!E.makeMove(m)) { out.pop(); break; }
+        }
+        return out;
+      } catch (e) { return []; }
+    }
+    function sfLine(line) {
+      if (line === 'uciok') { sf.w.postMessage('isready'); return; }
+      if (line === 'readyok' && !sf.ready) { sf.ready = true; clearTimeout(sf.timer); sfPump(); return; }
+      const c = sf.cur;
+      if (!c) return;
+      if (line.startsWith('info ') && line.indexOf(' pv ') > 0 && (line.indexOf(' multipv ') < 0 || line.indexOf(' multipv 1 ') > 0)) {
+        const t = line.split(' ');
+        const at = k => { const i = t.indexOf(k); return i >= 0 ? t[i + 1] : null; };
+        const depth = Math.min(+at('depth') || 0, 99), nodes = +at('nodes') || 0;
+        let score = 0;
+        const si = t.indexOf('score');
+        if (si >= 0) {
+          const v = +t[si + 2];
+          score = t[si + 1] === 'mate' ? (v > 0 ? R.MATE - (2 * v - 1) : -(R.MATE - 2 * -v)) : v;
+        }
+        const pvi = t.indexOf('pv');
+        c.last = { depth, score, nodes, pvUci: pvi >= 0 ? t.slice(pvi + 1) : [] };
+        if (c.info && !c.cancelled) c.info({ depth, score, nodes, pv: sfPv(c, c.last.pvUci) });
+        return;
+      }
+      if (line.startsWith('bestmove')) {
+        clearTimeout(c.watch);
+        sf.cur = null;
+        const mv = line.split(' ')[1];
+        if (!c.cancelled) {
+          if (!mv || mv === '(none)') c.fail();
+          else c.done(mv, c.last);
+        }
+        sfPump();
+      }
+    }
+    function sfSearch(req) {
+      sfStart();
+      if (sf.failed) { setTimeout(req.fail, 0); return; }
+      if (sf.next) sf.next.cancelled = true;
+      sf.next = req;
+      if (sf.cur) { sf.cur.cancelled = true; sf.w.postMessage('stop'); }
+      else sfPump();
+    }
+    function sfStop() {
+      if (sf.next) { sf.next.cancelled = true; sf.next = null; }
+      if (sf.cur) { sf.cur.cancelled = true; if (sf.w) sf.w.postMessage('stop'); }
+    }
+    let sfNoticed = false;
+    function sfNotice() {
+      if (sfNoticed) return;
+      sfNoticed = true;
+      $('think').classList.remove('idle');
+      $('think').innerHTML = 'STOCKFISH NOT AVAILABLE – PLAYING LEVEL 8';
     }
 
     // =========================================================
@@ -2540,10 +2654,15 @@ function createChessEngine() {
 
     function requestHint() {
       if (!canHumanMove()) return;
-      hintRequest = ++thinkId;
+      const id = hintRequest = ++thinkId;
       $('think').classList.remove('idle');
       $('think').innerHTML = 'FINDING A HINT…';
-      engineRequest({ type: 'search', id: hintRequest, startFen: game.startFen, moves: game.moves.slice(), level: 6, czech: S.notation === 'cz' });
+      const req = { type: 'search', id, startFen: game.startFen, moves: game.moves.slice(), level: 6, czech: S.notation === 'cz' };
+      sfSearch({
+        startFen: req.startFen, moves: req.moves, movetime: SF_HINT_MS,
+        done: mv => { if (hintRequest === id) { hintRequest = 0; showHint(mv); } },
+        fail: () => { if (hintRequest === id) engineRequest(req); }
+      });
     }
     function showHint(uci) {
       const m = R.moveFromUci(uci);
@@ -3832,7 +3951,7 @@ function createChessEngine() {
     document.querySelectorAll('#opt-mode .opt').forEach(b => b.addEventListener('click', () => { newOpts.mode = b.dataset.v; renderNewOpts(); SFX.select(); }));
     document.querySelectorAll('#opt-color .opt').forEach(b => b.addEventListener('click', () => { newOpts.human = b.dataset.v; renderNewOpts(); SFX.select(); }));
     $('lvl-down').addEventListener('click', () => { newOpts.level = Math.max(1, newOpts.level - 1); renderNewOpts(); SFX.select(); });
-    $('lvl-up').addEventListener('click', () => { newOpts.level = Math.min(8, newOpts.level + 1); renderNewOpts(); SFX.select(); });
+    $('lvl-up').addEventListener('click', () => { newOpts.level = Math.min(MAX_LEVEL, newOpts.level + 1); renderNewOpts(); SFX.select(); });
     $('btn-start').addEventListener('click', () => { closeOverlay(); newGame(newOpts); });
 
     // Menu

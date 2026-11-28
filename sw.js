@@ -1,6 +1,6 @@
 // Service worker – díky němu šachy fungují i bez internetu a dají se přidat na plochu.
 // Při každé nové verzi stačí změnit číslo verze, aby si telefony stáhly novinky.
-const CACHE = 'vanocni-sachy-v1.2';
+const CACHE = 'vanocni-sachy-v1.3';
 const CORE = [
   './',
   './index.html',
@@ -14,8 +14,15 @@ const CORE = [
   './icons/apple-touch-icon.png'
 ];
 
+// Stockfish se ukládá zvlášť – kdyby chyběl, hra offline funguje dál
+const EXTRA = ["./stockfish/stockfish-19-lite-single.js", "./stockfish/stockfish-19-lite-single.wasm"];
+
 self.addEventListener('install', (event) => {
-  event.waitUntil(caches.open(CACHE).then((c) => c.addAll(CORE)).then(() => self.skipWaiting()));
+  event.waitUntil(
+    caches.open(CACHE)
+      .then((c) => c.addAll(CORE).then(() => Promise.all(EXTRA.map((u) => c.add(u).catch(() => null)))))
+      .then(() => self.skipWaiting())
+  );
 });
 
 self.addEventListener('activate', (event) => {

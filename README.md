@@ -1,6 +1,6 @@
 # ❄ Vánoční šachy 🎅
 
-Santa a jeho přátelé proti Ledovému království – šachy ve stylu osmibitových počítačů. Česky i anglicky. Verze 1.2.
+Santa a jeho přátelé proti Ledovému království – šachy ve stylu osmibitových počítačů. Česky i anglicky. Verze 1.3.
 
 - **Česky:** `https://VAS-UZIVATEL.github.io/vanocni-sachy/`
 - **Anglicky:** `https://VAS-UZIVATEL.github.io/vanocni-sachy/en/`
@@ -34,6 +34,13 @@ Santa a jeho přátelé proti Ledovému království – šachy ve stylu osmibit
 
 Šachy dostanou ikonu, poběží přes celou obrazovku a po prvním spuštění i bez internetu.
 Když je iPhone v tichém režimu, není slyšet zvuk.
+
+## Licence Stockfishe (jen jednou)
+
+Úroveň 9 a rady používají Stockfish (složka `stockfish`), který je pod licencí GPL v3.
+V repozitáři proto musí být soubor s licencí:
+**Add file → Create new file**, název `LICENSE`, vpravo **Choose a license template** →
+**GNU General Public License v3.0** → **Review and submit** → **Commit changes**.
 
 ## 4. Aktualizace
 
