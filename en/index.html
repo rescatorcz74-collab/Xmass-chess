@@ -408,7 +408,12 @@
         <button type="button" class="opt" data-v="xmas">Christmas</button>
         <button type="button" class="opt" data-v="classic">Classic</button>
       </div>
-      <div class="row-label">Blink computer moves:</div>
+      <div class="row-label">Capture battles:</div>
+      <div class="opts" id="set-battles">
+        <button type="button" class="opt" data-v="1">Yes</button>
+        <button type="button" class="opt" data-v="0">No</button>
+      </div>
+      <div class="row-label">Blink computer moves (no battles):</div>
       <div class="opts" id="set-blink">
         <button type="button" class="opt" data-v="1">On</button>
         <button type="button" class="opt" data-v="0">Off</button>
@@ -1678,7 +1683,7 @@ function createChessEngine() {
     };
 
     // ---------- nastavení ----------
-    const S = Object.assign({ theme: 'snow', pieces: 'xmas', blink: true, notation: 'en', sound: true, crt: true, snow: true }, store.get('settings', {}));
+    const S = Object.assign({ theme: 'snow', pieces: 'xmas', battles: true, blink: true, notation: 'en', sound: true, crt: true, snow: true }, store.get('settings', {}));
     if (!['snow', 'xmas', 'wood'].includes(S.theme)) S.theme = 'snow';
     if (!['xmas', 'classic'].includes(S.pieces)) S.pieces = 'xmas';
     function applySettings() {
@@ -2320,7 +2325,7 @@ function createChessEngine() {
     function saveGame() { store.set('game', game); }
     function cpuColor() { return game.mode === 'cpu' ? game.human ^ 1 : -1; }
     function isCpuTurn() { return game.mode === 'cpu' && !game.result && R.sideToMove() === cpuColor(); }
-    function busy() { return !!anim || thinking || !!pendingPromo; }
+    function busy() { return !!anim || !!battle || thinking || !!pendingPromo; }
 
     // =========================================================
     //  ENGINE VE WORKERU
@@ -2404,6 +2409,13 @@ function createChessEngine() {
       clearSelection();
       hintAnim = null;
       const from = R.moveFrom(m), to = R.moveTo(m);
+      if (S.battles) {
+        // souboje zapnuté: braní = animace souboje, tah počítače = plynulý přesun (bez blikání)
+        if (R.pieceAt(to) || (R.moveFlag(m) & 1)) { startBattle(m); return; }
+        if (fromCpu) { startGlide(m); return; }
+        commitMove(m);
+        return;
+      }
       if (fromCpu && S.blink) {
         const piece = R.pieceAt(from);
         const promo = R.movePromo(m);
@@ -2415,7 +2427,7 @@ function createChessEngine() {
       commitMove(m);
     }
 
-    function commitMove(m) {
+    function commitMove(m, quiet) {
       const cap = R.pieceAt(R.moveTo(m)) || (R.moveFlag(m) & 1);
       sanCz.push(R.san(m, true)); sanEn.push(R.san(m, false));
       const uci = R.moveToUci(m);
@@ -2423,7 +2435,7 @@ function createChessEngine() {
       game.moves.push(uci);
       lastMove = { from: R.moveFrom(m), to: R.moveTo(m) };
       anim = null;
-      if (cap) SFX.capture(); else SFX.move();
+      if (!quiet) { if (cap) SFX.capture(); else SFX.move(); }
       const res = R.gameResult();
       if (res) {
         game.result = res;
@@ -2490,7 +2502,7 @@ function createChessEngine() {
     // ---------- tlačítka ----------
     function newGame(opts) {
       cancelThinking();
-      anim = null; hintAnim = null; pendingPromo = null;
+      anim = null; hintAnim = null; pendingPromo = null; battle = null; decals = [];
       let human = opts.human;
       if (human === 'r') human = Math.random() < 0.5 ? 0 : 1;
       game = { startFen: START, moves: [], mode: opts.mode, human: +human || 0, level: opts.level, result: null };
@@ -2506,9 +2518,9 @@ function createChessEngine() {
     }
 
     function undo() {
-      if (anim || pendingPromo) return;
+      if (anim || battle || pendingPromo) return;
       cancelThinking();
-      hintAnim = null;
+      hintAnim = null; decals = [];
       if (!game.moves.length) return;
       game.moves.pop();
       if (game.mode === 'cpu') {
@@ -2627,9 +2639,915 @@ function createChessEngine() {
       });
     }
 
+    // =========================================================
+    //  SOUBOJE PŘI BRANÍ FIGURY
+    //  každá figura má vlastní útok podle toho, kdo bere
+    // =========================================================
+    let battle = null;   // právě probíhající souboj (nebo plynulý tah počítače)
+    let decals = [];     // stopy na šachovnici, které chvíli vydrží (loužička polevy)
+
+    function rng(seed) {
+      return function () {
+        seed |= 0; seed = seed + 0x6D2B79F5 | 0;
+        let t = Math.imul(seed ^ seed >>> 15, 1 | seed);
+        t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+        return ((t ^ t >>> 14) >>> 0) / 4294967296;
+      };
+    }
+    const hsh = (a, b) => { let h = (a * 374761393 + b * 668265263) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
+    const ease = f => f <= 0 ? 0 : f >= 1 ? 1 : f * f * (3 - 2 * f);
+    const seg = (t, a, b) => t <= a ? 0 : t >= b ? 1 : (t - a) / (b - a);
+    const lerp = (a, b, f) => a + (b - a) * f;
+
+    // velikost sprite na šachovnici: celé násobky 32, aby pixely byly ostré
+    function bx() { const k = Math.max(1, Math.floor(sqPx / 32)); return { sz: 32 * k, u: k }; }
+    function sqC(sq) { const [x, y] = sqToXY(sq); return [x + sqPx / 2, y + sqPx / 2]; }
+    function spriteOf(p) {
+      if (S.pieces === 'xmas') {
+        if (!xmasBase.has(p)) xmasBase.set(p, drawXmasPiece(p & 7, p >> 3));
+        return xmasBase.get(p);
+      }
+      return pieceImage(p, 32);
+    }
+    const pixCache = new Map();
+    function spritePixels(p) {
+      const key = S.pieces + p;
+      if (pixCache.has(key)) return pixCache.get(key);
+      const c = document.createElement('canvas'); c.width = c.height = 32;
+      const g = c.getContext('2d');
+      g.drawImage(spriteOf(p), 0, 0, 32, 32);
+      const d = g.getImageData(0, 0, 32, 32).data, out = [];
+      for (let y = 0; y < 32; y++) for (let x = 0; x < 32; x++) {
+        const i = (y * 32 + x) * 4;
+        if (d[i + 3] > 128) out.push({ x, y, col: `rgb(${d[i]},${d[i + 1]},${d[i + 2]})` });
+      }
+      pixCache.set(key, out);
+      return out;
+    }
+    const tintCv = document.createElement('canvas'); tintCv.width = tintCv.height = 32;
+    const tintG = tintCv.getContext('2d');
+    // obarvená kopie figury (poleva, led, zlato…), volitelně s kresbou navíc
+    function tinted(p, col, a, extra) {
+      tintG.globalCompositeOperation = 'source-over'; tintG.globalAlpha = 1;
+      tintG.clearRect(0, 0, 32, 32);
+      tintG.imageSmoothingEnabled = false;
+      tintG.drawImage(spriteOf(p), 0, 0, 32, 32);
+      tintG.globalCompositeOperation = 'source-atop';
+      if (a > 0) { tintG.globalAlpha = Math.min(1, a); tintG.fillStyle = col; tintG.fillRect(0, 0, 32, 32); }
+      tintG.globalAlpha = 1;
+      if (extra) extra(tintG);
+      tintG.globalCompositeOperation = 'source-over';
+      return tintCv;
+    }
+    function gline(g, pts, col) {
+      g.fillStyle = col;
+      for (let i = 1; i < pts.length; i++) {
+        const [x0, y0] = pts[i - 1], [x1, y1] = pts[i];
+        const n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0)) || 1;
+        for (let s = 0; s <= n; s++) g.fillRect(Math.round(x0 + (x1 - x0) * s / n), Math.round(y0 + (y1 - y0) * s / n), 1, 1);
+      }
+    }
+    // sprite kotvený na spodní střed (nebo na střed)
+    function drawSpr(img, cx, cy, o) {
+      o = o || {};
+      const { sz } = bx();
+      ctx.save();
+      ctx.globalAlpha = o.alpha === undefined ? 1 : Math.max(0, Math.min(1, o.alpha));
+      if (o.center) ctx.translate(Math.round(cx), Math.round(cy));
+      else ctx.translate(Math.round(cx), Math.round(cy + sz / 2));
+      if (o.rot) ctx.rotate(o.rot);
+      ctx.scale((o.sx === undefined ? 1 : o.sx) * (o.flip ? -1 : 1), o.sy === undefined ? 1 : o.sy);
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(img, -sz / 2, o.center ? -sz / 2 : -sz, sz, sz);
+      ctx.restore();
+    }
+    function blk(x, y, w, h, c) { ctx.fillStyle = c; ctx.fillRect(Math.round(x), Math.round(y), Math.max(1, Math.round(w)), Math.max(1, Math.round(h))); }
+    function pell(cx, cy, rx, ry, c) {
+      if (rx <= 0 || ry <= 0) return;
+      const { u } = bx();
+      ctx.fillStyle = c;
+      for (let y = -ry; y < ry; y += u) {
+        const yy = y + u / 2;
+        const w = rx * Math.sqrt(Math.max(0, 1 - (yy / ry) * (yy / ry)));
+        if (w >= u / 2) ctx.fillRect(Math.round(cx - w), Math.round(cy + y), Math.round(2 * w), u);
+      }
+    }
+    function geo(b) {
+      const F = sqC(b.from), T = sqC(b.to), V = b.vsq >= 0 ? sqC(b.vsq) : T;
+      return { F, T, V, flipK: (b.p & 7) === 2 && V[0] > F[0] + 1 };
+    }
+    // místo, kam si útočník dojde k protivníkovi
+    function near(G, k) {
+      const dx = G.V[0] - G.F[0], dy = G.V[1] - G.F[1], L = Math.hypot(dx, dy) || 1;
+      const d = Math.min(L, k * sqPx);
+      return [G.V[0] - dx / L * d, G.V[1] - dy / L * d];
+    }
+    // poloha útočníka v čase: dojít k protivníkovi, zůstat, pak dojít na cílové pole
+    function mv(G, t, o) {
+      const P = o.melee ? near(G, o.k || 0.8) : G.F;
+      let A, B, f;
+      if (o.melee && t < o.tA) { A = G.F; B = P; f = ease(t / o.tA); }
+      else if (t >= o.tL0) { A = P; B = G.T; f = ease(seg(t, o.tL0, o.tL1)); }
+      else return P;
+      const x = lerp(A[0], B[0], f);
+      let y = lerp(A[1], B[1], f);
+      if (o.hop) y -= Math.sin(Math.PI * f) * sqPx * 0.4 * Math.min(1, Math.hypot(B[0] - A[0], B[1] - A[1]) / sqPx);
+      return [x, y];
+    }
+    function drawAtk(b, x, y, o) {
+      o = o || {};
+      const { sz } = bx();
+      ctx.fillStyle = 'rgba(0,0,0,0.18)';
+      ctx.beginPath(); ctx.ellipse(x, y + sz * 0.46, sz * 0.32, sz * 0.05, 0, 0, Math.PI * 2); ctx.fill();
+      drawSpr(spriteOf(b.p), x, y + (o.dy || 0), { rot: o.rot, flip: o.flip });
+      if (o.over) o.over(x, y + (o.dy || 0));
+    }
+    // částice: kousky figury, střepy, prach…
+    function drawParts(list, t) {
+      for (const q of list) {
+        const dt = t - q.t0;
+        if (dt > q.life) continue;
+        if (dt < 0) { if (q.hold) blk(q.x, q.y, q.s, q.s, q.col); continue; }
+        const x = q.x + q.vx * dt;
+        let y = q.y + q.vy * dt + 0.5 * (q.g || 0) * dt * dt;
+        if (q.floor !== undefined && y > q.floor) y = q.floor;
+        ctx.globalAlpha = 1 - Math.max(0, (dt - q.life * 0.6) / (q.life * 0.4));
+        blk(x, y, q.s, q.s, q.col);
+      }
+      ctx.globalAlpha = 1;
+    }
+    function victimPix(b, G) {
+      const { u, sz } = bx();
+      const L = G.V[0] - sz / 2, T = G.V[1] - sz / 2;
+      return spritePixels(b.v).map(q => ({ x: L + q.x * u, y: T + q.y * u, px: q.x, py: q.y, col: q.col }));
+    }
+    function crumbleParts(b, G) {
+      const { u, sz } = bx(), r = b.rnd, floor = G.V[1] + sz * 0.46;
+      return victimPix(b, G).map(q => ({ x: q.x, y: q.y, vx: (r() - 0.5) * u * 0.05, vy: -r() * u * 0.03, g: u * 0.00035, t0: (31 - q.py) * 4 + r() * 60, hold: true, life: 700, col: q.col, s: u, floor: floor - (r() * 3 | 0) * u }));
+    }
+    function burstParts(b, G) {
+      const { u } = bx(), r = b.rnd;
+      return victimPix(b, G).filter((q, i) => i % 2 === 0).map(q => ({ x: q.x, y: q.y, vx: (q.px - 16) * u * 0.0025 + (r() - 0.5) * u * 0.02, vy: -u * (0.01 + r() * 0.04), t0: r() * 80, life: 450 + r() * 150, col: r() < 0.5 ? '#ffffff' : '#c4e8ff', s: u }));
+    }
+    function dustParts(b, G) {
+      const { u } = bx(), r = b.rnd;
+      let dx = G.V[0] - G.F[0], dy = G.V[1] - G.F[1];
+      const L = Math.hypot(dx, dy) || 1; dx /= L; dy /= L;
+      return victimPix(b, G).map(q => {
+        const d = ((q.px - 16) * -dx + (q.py - 16) * -dy + 23) / 46;
+        return { x: q.x, y: q.y, vx: dx * u * (0.04 + r() * 0.05), vy: dy * u * (0.04 + r() * 0.05) - u * 0.015, t0: d * 380, hold: true, life: 560, col: r() < 0.6 ? '#ffffff' : '#dff1ff', s: u };
+      });
+    }
+    // bublina s textem
+    function bubble(txt, cx, cy) {
+      const fs = Math.max(8, Math.round(sqPx / 6.5));
+      ctx.font = `${fs}px 'Press Start 2P', monospace`;
+      ctx.textBaseline = 'middle';
+      const w = ctx.measureText(txt).width + fs, h = fs * 2;
+      const x = Math.max(3, Math.min(boardPx - w - 3, cx - w / 2));
+      const y = Math.max(3, cy - h);
+      blk(x - 2, y - 2, w + 4, h + 4, '#1a1020');
+      blk(x, y, w, h, '#ffffff');
+      ctx.fillStyle = '#c0182a';
+      ctx.fillText(txt, x + fs / 2, y + h / 2 + 1);
+    }
+    const STAR = ['...#...', '...#...', '..###..', '#######', '.#####.', '..###..', '.##.##.', '##...##'];
+    const HEART = ['.##.##.', '#######', '#######', '.#####.', '..###..', '...#...'];
+    function pattern(rows, cx, cy, cell, col, hi, ol) {
+      cell = Math.max(1, Math.round(cell));
+      const W = rows[0].length * cell, H = rows.length * cell;
+      const x0 = Math.round(cx - W / 2), y0 = Math.round(cy - H / 2);
+      for (const pass of [0, 1]) rows.forEach((row, j) => {
+        for (let i = 0; i < row.length; i++) if (row[i] === '#') {
+          if (pass === 0) { ctx.fillStyle = ol; ctx.fillRect(x0 + i * cell - 1, y0 + j * cell - 1, cell + 2, cell + 2); }
+          else { ctx.fillStyle = hi && hi(i, j) ? hi(i, j) : col; ctx.fillRect(x0 + i * cell, y0 + j * cell, cell, cell); }
+        }
+      });
+    }
+    function star(cx, cy, s, c, hi) { pattern(STAR, cx, cy, s / 3.5, c, (i, j) => (j >= 3 && j <= 4 && i >= 2 && i <= 4) ? hi : null, '#6a4300'); }
+    function heart(cx, cy, s) { pattern(HEART, cx, cy, s / 3.5, '#4fa3ff', (i, j) => (j === 1 && (i === 1 || i === 2)) ? '#ffffff' : null, '#13213f'); }
+    function flake(cx, cy, r, rot) {
+      const { u } = bx();
+      for (let k = 0; k < 6; k++) {
+        const a = rot + k * Math.PI / 3, ca = Math.cos(a), sa = Math.sin(a);
+        for (let i = 0; i <= 4; i++) blk(cx + ca * r * i / 4 - u, cy + sa * r * i / 4 - u, u * 2, u * 2, '#ffffff');
+        for (const s of [-1, 1]) {
+          const b2 = a + s * 0.7;
+          blk(cx + ca * r * 0.6 + Math.cos(b2) * r * 0.3 - u / 2, cy + sa * r * 0.6 + Math.sin(b2) * r * 0.3 - u / 2, u, u, '#c4e8ff');
+        }
+      }
+      blk(cx - u, cy - u, u * 2, u * 2, '#78b9e8');
+    }
+    function icicle(x, y, ang, len) {
+      const w = len * 0.24;
+      ctx.save(); ctx.translate(x, y); ctx.rotate(ang);
+      ctx.beginPath(); ctx.moveTo(len * 0.5, 0); ctx.lineTo(-len * 0.5, -w / 2); ctx.lineTo(-len * 0.5, w / 2); ctx.closePath();
+      ctx.fillStyle = '#c4e8ff'; ctx.fill();
+      ctx.lineWidth = Math.max(1, len / 24); ctx.strokeStyle = '#13213f'; ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(len * 0.45, 0); ctx.lineTo(-len * 0.45, -w / 2.6); ctx.lineTo(-len * 0.45, -w / 8); ctx.closePath();
+      ctx.fillStyle = '#ffffff'; ctx.fill();
+      ctx.restore();
+    }
+    function mirror(cx, cy, sc, a) {
+      const { u, sz } = bx();
+      const s = sz * sc;
+      ctx.globalAlpha = Math.max(0, Math.min(1, a));
+      const oy = cy - s * 0.1;
+      blk(cx - s * 0.05 - u, oy + s * 0.18, s * 0.1 + 2 * u, s * 0.28 + u, '#13213f');
+      blk(cx - s * 0.05, oy + s * 0.18, s * 0.1, s * 0.27, '#cfd9e6');
+      pell(cx, oy, s * 0.22 + u, s * 0.28 + u, '#13213f');
+      pell(cx, oy, s * 0.22, s * 0.28, '#cfd9e6');
+      pell(cx, oy, s * 0.16, s * 0.22, '#a9d6ff');
+      pell(cx + s * 0.04, oy + s * 0.05, s * 0.08, s * 0.12, '#cde9ff');
+      for (let i = 0; i < 4; i++) blk(cx - s * 0.08 + i * u, oy - s * 0.1 + i * u, u, u * 2, '#ffffff');
+      ctx.globalAlpha = 1;
+    }
+    function gift(cx, bottom, w, h, bow) {
+      const { u } = bx();
+      if (h <= 0) return;
+      blk(cx - w / 2 - u, bottom - h - u, w + 2 * u, h + 2 * u, '#2b0a0a');
+      blk(cx - w / 2, bottom - h, w, h, '#d9252f');
+      blk(cx + w * 0.22, bottom - h, w * 0.28, h, '#911219');
+      blk(cx - w * 0.08, bottom - h, w * 0.16, h, '#ffd23f');
+      if (h > w * 0.55) blk(cx - w / 2, bottom - h * 0.62, w, w * 0.14, '#ffd23f');
+      if (bow > 0) {
+        const r = w * 0.17 * bow;
+        pell(cx - r, bottom - h - r * 0.6, r + u, r * 0.7 + u, '#2b0a0a');
+        pell(cx + r, bottom - h - r * 0.6, r + u, r * 0.7 + u, '#2b0a0a');
+        pell(cx - r, bottom - h - r * 0.6, r, r * 0.7, '#ffd23f');
+        pell(cx + r, bottom - h - r * 0.6, r, r * 0.7, '#ffd23f');
+        blk(cx - u * 1.5, bottom - h - r * 0.9, u * 3, u * 3, '#c9921a');
+      }
+    }
+    function sack(cx, cy, a, wob) {
+      const { u, sz } = bx();
+      ctx.globalAlpha = a;
+      const x = cx + wob;
+      pell(x, cy, sz * 0.24 + u, sz * 0.22 + u, '#2b0a0a');
+      pell(x, cy, sz * 0.24, sz * 0.22, '#8a5526');
+      pell(x + sz * 0.08, cy + sz * 0.04, sz * 0.12, sz * 0.14, '#6e4019');
+      blk(x - sz * 0.08 - u, cy - sz * 0.3 - u, sz * 0.16 + 2 * u, sz * 0.12 + 2 * u, '#2b0a0a');
+      blk(x - sz * 0.08, cy - sz * 0.3, sz * 0.16, sz * 0.12, '#a86a2f');
+      blk(x - sz * 0.1, cy - sz * 0.2, sz * 0.2, u * 2, '#ffd23f');
+      ctx.globalAlpha = 1;
+    }
+    function addPuddle(sq) {
+      const now = performance.now();
+      decals.push({
+        t0: now, t1: now + 2400, draw() {
+          const [cx, cy] = sqC(sq), { u } = bx(), q = sqPx;
+          pell(cx, cy + q * 0.37, q * 0.45, q * 0.11, '#9fb0c6');
+          pell(cx, cy + q * 0.36, q * 0.41, q * 0.085, '#ffffff');
+          pell(cx - q * 0.3, cy + q * 0.42, q * 0.07, q * 0.04, '#ffffff');
+          pell(cx + q * 0.33, cy + q * 0.3, q * 0.05, q * 0.03, '#ffffff');
+          blk(cx - q * 0.22, cy + q * 0.33, u * 5, u, '#e4ecf7');
+        }
+      });
+    }
+    function drawDecals(now) {
+      decals = decals.filter(d => now < d.t1);
+      for (const d of decals) {
+        if (now < d.t0) continue;
+        ctx.globalAlpha = Math.min(1, (d.t1 - now) / 400);
+        d.draw();
+      }
+      ctx.globalAlpha = 1;
+    }
+
+    const CRACKS = [
+      [[[16, 6], [15, 9], [17, 12], [15, 15], [16, 19]]],
+      [[[15, 15], [12, 18], [10, 22], [11, 26]], [[17, 12], [21, 14], [23, 18]]],
+      [[[16, 19], [18, 23], [17, 27], [19, 30]], [[12, 18], [8, 16]], [[21, 14], [24, 11]], [[13, 25], [16, 26]]]
+    ];
+    function rangedInit(b, n) {
+      const G = geo(b);
+      const d = Math.hypot(G.V[0] - G.F[0], G.V[1] - G.F[1]) / sqPx;
+      b.fl = Math.max(170, d * 90);
+      b.shots = [];
+      for (let i = 0; i < n; i++) b.shots.push(120 + i * 260);
+      b.lastHit = b.shots[n - 1] + b.fl;
+    }
+    function hitAgo(b, t) {
+      let best = 1e9;
+      for (const s of b.shots) { const d = t - (s + b.fl); if (d >= 0 && d < best) best = d; }
+      return best;
+    }
+
+    const BATTLES = {
+      // plynulý tah počítače bez braní (když jsou souboje zapnuté)
+      glide: {
+        dur: 340,
+        draw(b, t) {
+          const G = geo(b), f = ease(t / 340);
+          const x = lerp(G.F[0], G.T[0], f);
+          let y = lerp(G.F[1], G.T[1], f);
+          if ((b.p & 7) === 2) y -= Math.sin(Math.PI * f) * sqPx * 0.4;
+          drawAtk(b, x, y, {});
+        }
+      },
+
+      // ---------- PERNÍČEK: cukrová poleva a loužička ----------
+      '1:1': {
+        dur: 2000,
+        init(b) {
+          const r = b.rnd; b.blobs = [];
+          for (let i = 0; i < 16; i++) b.blobs.push({ t: 380 + i * 42, ox: (r() - 0.5) * 0.5, oy: (r() - 0.6) * 0.55, s: 2 + Math.floor(r() * 2) });
+        },
+        sfx() {
+          for (let i = 0; i < 6; i++) { noise(0.07, 0.05, 0.38 + i * 0.11); tone(700, 0.08, 'sine', 0.05, 0.38 + i * 0.11, 280); }
+          tone(520, 0.45, 'triangle', 0.06, 1.05, 110);
+          noise(0.14, 0.05, 1.45);
+        },
+        draw(b, t) {
+          const G = geo(b), { u, sz } = bx();
+          const [ax, ay] = mv(G, t, { melee: true, k: 0.72, tA: 340, tL0: 1600, tL1: 1950 });
+          if (t < 1450) {
+            const a = ease(seg(t, 420, 1050)), melt = ease(seg(t, 1050, 1450));
+            drawSpr(tinted(b.v, '#ffffff', a * 0.96), G.V[0], G.V[1], { sy: lerp(1, 0.1, melt), sx: lerp(1, 1.3, melt) });
+          } else if (!b.puddle) { b.puddle = true; addPuddle(b.vsq); }
+          const hand = [ax + (Math.sign(G.V[0] - ax) || 1) * sz * 0.22, ay - sz * 0.06];
+          for (const q of b.blobs) {
+            const f = seg(t, q.t, q.t + 170);
+            if (f <= 0 || f >= 1) continue;
+            const tx = G.V[0] + q.ox * sz, ty = G.V[1] + q.oy * sz;
+            const x = lerp(hand[0], tx, f), y = lerp(hand[1], ty, f) - Math.sin(Math.PI * f) * sz * 0.15;
+            blk(x, y, q.s * u, q.s * u, '#ffffff');
+            blk(x + u, y + q.s * u, u, u, '#d3dbe8');
+          }
+          drawAtk(b, ax, ay, {});
+        }
+      },
+
+      // ---------- SNĚHULÁK: sněhové koule, praskání, rozsypání ----------
+      '0:1': {
+        dur: 2250,
+        init(b) {
+          b.shots = [120, 430, 740]; b.fl = 260;
+          const r = b.rnd; b.splash = [];
+          b.shots.forEach(s => { for (let k = 0; k < 7; k++) b.splash.push({ t: s + 260, a: r() * 6.28, sp: 0.002 + r() * 0.003 }); });
+        },
+        sfx(b) {
+          b.shots.forEach(s => {
+            const w = s / 1000; noise(0.07, 0.035, w); tone(300, 0.08, 'triangle', 0.04, w, 500);
+            const h = (s + 260) / 1000; tone(2300, 0.05, 'square', 0.035, h); tone(3300, 0.06, 'triangle', 0.05, h + 0.015); noise(0.05, 0.07, h);
+          });
+          noise(0.4, 0.1, 1.08); tone(1900, 0.35, 'square', 0.03, 1.08, 260);
+        },
+        draw(b, t) {
+          const G = geo(b), { u, sz } = bx();
+          const [ax, ay] = mv(G, t, { tL0: 1850, tL1: 2200 });
+          const hits = b.shots.filter(s => t >= s + b.fl).length;
+          if (t < 1080) {
+            const sh = hitAgo(b, t) < 140 ? Math.sin(t * 0.09) * u * 1.5 : 0;
+            drawSpr(tinted(b.v, '#000', 0, g => { for (let i = 0; i < hits; i++) for (const pl of CRACKS[i]) gline(g, pl, '#16203a'); }), G.V[0] + sh, G.V[1]);
+          } else {
+            if (!b.crumb) b.crumb = crumbleParts(b, G);
+            drawParts(b.crumb, t - 1080);
+          }
+          const side = Math.sign(G.V[0] - G.F[0]) || 1;
+          for (const s of b.shots) {
+            const f = seg(t, s, s + b.fl);
+            if (f <= 0 || f >= 1) continue;
+            const sx = G.F[0] + side * sz * 0.3, sy = G.F[1] - sz * 0.05;
+            const x = lerp(sx, G.V[0], f), y = lerp(sy, G.V[1] - sz * 0.05, f) - Math.sin(Math.PI * f) * sz * 0.35;
+            pell(x, y, u * 3.2, u * 3.2, '#13213f'); pell(x, y, u * 2.4, u * 2.4, '#ffffff'); blk(x, y + u, u * 2, u, '#c9dcf2');
+          }
+          for (const q of b.splash) {
+            const dt = t - q.t;
+            if (dt < 0 || dt > 300) continue;
+            ctx.globalAlpha = 1 - dt / 300;
+            blk(G.V[0] + Math.cos(q.a) * q.sp * dt * sz, G.V[1] - sz * 0.05 + Math.sin(q.a) * q.sp * dt * sz, u * 2, u * 2, '#ffffff');
+            ctx.globalAlpha = 1;
+          }
+          drawAtk(b, ax, ay, {});
+        }
+      },
+
+      // ---------- SOB: zadupe a protivník se propadne ----------
+      '1:2': {
+        dur: 2250,
+        init(b) { b.slams = [640, 840, 1040]; },
+        sfx(b) {
+          b.slams.forEach(s => { tone(75, 0.18, 'square', 0.12, s / 1000); noise(0.1, 0.12, s / 1000); });
+          noise(0.5, 0.06, 1.1); tone(900, 0.55, 'square', 0.045, 1.2, 110); tone(60, 0.15, 'square', 0.08, 1.85);
+        },
+        shake(b, t) {
+          for (const s of b.slams) if (t >= s && t < s + 90) { const { u } = bx(); return [(hsh(t | 0, 1) - 0.5) * u * 4, (hsh(t | 0, 2) - 0.5) * u * 4]; }
+          return null;
+        },
+        draw(b, t) {
+          const G = geo(b), { u, sz } = bx();
+          const [ax, ay] = mv(G, t, { melee: true, k: 0.85, tA: 420, tL0: 1880, tL1: 2230, hop: true });
+          let dy = 0;
+          for (const s of b.slams) { const f = seg(t, s - 200, s); if (f > 0 && f < 1) dy = -Math.sin(Math.PI * f) * sz * 0.16; }
+          const [vx, vy] = G.V, gy = vy + sz * 0.42;
+          const n = b.slams.filter(s => t >= s).length;
+          const hole = t < 1100 ? 0 : (t < 1650 ? ease(seg(t, 1100, 1250)) : 1 - ease(seg(t, 1650, 1850)));
+          if (t < 1250) {
+            const C = [[[0, 0], [-0.13, -0.03], [-0.27, 0.02]], [[0, 0], [0.15, 0.04], [0.3, 0]], [[0, 0], [0.03, 0.06], [-0.05, 0.1]]];
+            for (let i = 0; i < n; i++) {
+              const pl = C[i];
+              for (let k = 1; k < pl.length; k++) for (let s = 0; s <= 8; s++) {
+                const x = vx + lerp(pl[k - 1][0], pl[k][0], s / 8) * sz, y = gy + lerp(pl[k - 1][1], pl[k][1], s / 8) * sz;
+                blk(x, y, u, u, '#3b2414');
+              }
+            }
+          }
+          if (hole > 0) {
+            pell(vx, gy, sz * 0.44 * hole, sz * 0.16 * hole, '#5a3a22');
+            pell(vx, gy + u, sz * 0.38 * hole, sz * 0.12 * hole, '#0d0705');
+          }
+          if (t < 1650) {
+            const sink = ease(seg(t, 1200, 1650)) * sz * 1.05;
+            ctx.save();
+            ctx.beginPath(); ctx.rect(vx - sz, vy - sz * 1.6, sz * 2, gy - (vy - sz * 1.6)); ctx.clip();
+            drawSpr(spriteOf(b.v), vx, vy + sink);
+            ctx.restore();
+          }
+          drawAtk(b, ax, ay, { dy, flip: G.flipK });
+        }
+      },
+
+      // ---------- LEDOVÝ KŮŇ: ledový dech, kvádr, střepy ----------
+      '0:2': {
+        dur: 2450,
+        init(b) {
+          const r = b.rnd;
+          b.breath = [];
+          for (let i = 0; i < 26; i++) b.breath.push({ t: 460 + i * 22, oy: (r() - 0.5) * 0.35, s: 2 + (r() * 2 | 0), c: r() < 0.5 ? '#ffffff' : '#a8dcff' });
+          b.shards = [];
+          for (let i = 0; i < 48; i++) {
+            const a = r() * 6.283, sp = 0.002 + r() * 0.009;
+            b.shards.push({ ox: (r() - 0.5) * 0.7, oy: -r() * 0.85, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 0.002, w: 2 + (r() * 4 | 0), h: 2 + (r() * 3 | 0), c: ['#ffffff', '#c4e8ff', '#78b9e8', '#e8f8ff'][r() * 4 | 0] });
+          }
+        },
+        sfx() {
+          noise(0.6, 0.045, 0.46); tone(1300, 0.6, 'sine', 0.02, 0.46, 700);
+          for (let i = 0; i < 6; i++) tone(2800 + i * 170, 0.03, 'square', 0.025, 1.06 + i * 0.05);
+          noise(0.5, 0.16, 1.45);
+          [2600, 3100, 3700, 2900].forEach((f, i) => tone(f, 0.12, 'triangle', 0.05, 1.46 + i * 0.05));
+        },
+        draw(b, t) {
+          const G = geo(b), { u, sz } = bx();
+          const [ax, ay] = mv(G, t, { melee: true, k: 0.9, tA: 420, tL0: 2080, tL1: 2430, hop: true });
+          const [vx, vy] = G.V, by = vy + sz * 0.45;
+          const mx = ax + (G.flipK ? 1 : -1) * sz * 0.31, my = ay;
+          if (t < 1450) {
+            drawSpr(tinted(b.v, '#9fd4ff', ease(seg(t, 560, 1100)) * 0.65), vx, vy);
+            const h = ease(seg(t, 1050, 1380)) * sz * 0.9;
+            if (h > 0) {
+              ctx.globalAlpha = 0.55; blk(vx - sz * 0.38, by - h, sz * 0.76, h, '#aee0ff'); ctx.globalAlpha = 1;
+              blk(vx - sz * 0.38, by - h, sz * 0.76, u, '#f4fcff');
+              blk(vx - sz * 0.38, by - h, u, h, '#e8f8ff');
+              blk(vx + sz * 0.38 - u, by - h, u, h, '#78b9e8');
+              blk(vx - sz * 0.38, by - u, sz * 0.76, u, '#78b9e8');
+              ctx.globalAlpha = 0.7;
+              for (let i = 0; i < Math.min(h / u, 10); i++) blk(vx - sz * 0.26 + i * u, by - h + sz * 0.08 + i * u, u, u, '#ffffff');
+              ctx.globalAlpha = 1;
+            }
+          } else {
+            const dt = t - 1450;
+            if (dt < 650) {
+              ctx.globalAlpha = 1 - dt / 650;
+              for (const q of b.shards) blk(vx + q.ox * sz + q.vx * sz * dt, by + q.oy * sz + q.vy * sz * dt, q.w * u, q.h * u, q.c);
+              ctx.globalAlpha = 1;
+            }
+          }
+          for (const q of b.breath) {
+            const f = seg(t, q.t, q.t + 240);
+            if (f <= 0 || f >= 1) continue;
+            ctx.globalAlpha = 1 - f * 0.5;
+            blk(lerp(mx, vx, f), lerp(my, vy + q.oy * sz, f), q.s * u, q.s * u, q.c);
+            ctx.globalAlpha = 1;
+          }
+          drawAtk(b, ax, ay, { flip: G.flipK });
+        }
+      },
+
+      // ---------- SKŘÍTEK: cukroví z praku ----------
+      '1:3': {
+        dur: 2400,
+        init(b) {
+          rangedInit(b, 3);
+          const r = b.rnd; b.bits = [];
+          for (let i = 0; i < 18; i++) { const a = r() * 6.283, sp = 0.0006 + r() * 0.0012; b.bits.push({ vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 0.0008, c: ['#ff3b5c', '#ffffff', '#2fa84f', '#ffd23f'][r() * 4 | 0] }); }
+          return b.lastHit + 1250;
+        },
+        sfx(b) {
+          b.shots.forEach(s => { tone(220, 0.12, 'triangle', 0.08, s / 1000, 520); const h = (s + b.fl) / 1000; tone(900, 0.05, 'square', 0.05, h); noise(0.04, 0.06, h); });
+          const L = b.lastHit / 1000;
+          tone(420, 0.28, 'square', 0.04, L + 0.15, 140);
+          [1046, 1318, 1568, 2093].forEach((f, i) => tone(f, 0.08, 'triangle', 0.06, L + 0.45 + i * 0.06));
+        },
+        draw(b, t) {
+          const G = geo(b), { u, sz } = bx(), L = b.lastHit;
+          const [ax, ay] = mv(G, t, { tL0: L + 850, tL1: L + 1200 });
+          const [vx, vy] = G.V;
+          const side = Math.sign(vx - G.F[0]) || 1;
+          if (t < L + 450) {
+            const ha = hitAgo(b, t);
+            const sh = ha < 140 ? Math.sin(t * 0.1) * u * 1.5 : 0;
+            const fall = ease(seg(t, L + 150, L + 420)) * (Math.PI / 2) * side;
+            drawSpr(tinted(b.v, '#ffffff', ha < 70 ? 0.7 : 0), vx + sh, vy, { rot: fall });
+          } else {
+            const dt = t - (L + 450);
+            if (dt < 450) {
+              ctx.globalAlpha = 1 - dt / 450;
+              for (const q of b.bits) blk(vx + q.vx * sz * dt, vy + sz * 0.25 + q.vy * sz * dt, u * 2, u * 2, q.c);
+              ctx.globalAlpha = 1;
+            }
+          }
+          const sx = G.F[0] + sz * 0.38 * side, sy = G.F[1] - sz * 0.32;
+          for (const s of b.shots) {
+            const f = seg(t, s, s + b.fl);
+            if (f <= 0 || f >= 1) continue;
+            const x = lerp(sx, vx, f), y = lerp(sy, vy - sz * 0.05, f) - Math.sin(Math.PI * f) * sz * 0.2;
+            const spin = Math.floor(t / 60) % 2;
+            pell(x, y, u * 4.2, u * 4.2, '#2b0a0a'); pell(x, y, u * 3.4, u * 3.4, '#ff3b5c');
+            blk(x - u * 2 + spin * u, y - u * 2, u * 2, u, '#ffffff'); blk(x + u - spin * u, y + u, u * 2, u, '#ffffff'); blk(x - u / 2, y - u / 2, u, u, '#ffffff');
+          }
+          drawAtk(b, ax, ay, {});
+        }
+      },
+
+      // ---------- RAMPOUCHOVÝ MÁG: rampouchy ----------
+      '0:3': {
+        dur: 2400,
+        init(b) { rangedInit(b, 3); b.stick = [[-0.12, -0.12], [0.1, 0.04], [0, -0.28]]; return b.lastHit + 1200; },
+        sfx(b) {
+          b.shots.forEach(s => { noise(0.08, 0.035, s / 1000); tone(1800, 0.1, 'sine', 0.04, s / 1000, 2700); const h = (s + b.fl) / 1000; tone(2600, 0.08, 'triangle', 0.08, h); tone(3900, 0.05, 'triangle', 0.04, h + 0.012); });
+          const L = b.lastHit / 1000;
+          tone(1500, 0.25, 'sine', 0.04, L + 0.12, 3000); noise(0.3, 0.08, L + 0.42);
+          for (let i = 0; i < 5; i++) tone(2400 + i * 300, 0.05, 'triangle', 0.03, L + 0.45 + i * 0.06);
+        },
+        draw(b, t) {
+          const G = geo(b), { u, sz } = bx(), L = b.lastHit;
+          const [vx, vy] = G.V;
+          const [ax, ay] = mv(G, t, { tL0: L + 820, tL1: L + 1170 });
+          const sx = G.F[0] + sz * 0.28 * (Math.sign(vx - G.F[0]) || 1), sy = G.F[1] - sz * 0.38;
+          const ang = Math.atan2(vy - sz * 0.08 - sy, vx - sx);
+          if (t < L + 420) {
+            const ha = hitAgo(b, t);
+            const sh = ha < 140 ? Math.sin(t * 0.1) * u * 1.5 : 0;
+            drawSpr(tinted(b.v, '#d8f1ff', ease(seg(t, L + 120, L + 380)) * 0.85), vx + sh, vy);
+            b.shots.forEach((s, i) => {
+              if (t < s + b.fl) return;
+              const len = sz * 0.22;
+              icicle(vx + sh + b.stick[i][0] * sz - Math.cos(ang) * len * 0.3, vy + b.stick[i][1] * sz - Math.sin(ang) * len * 0.3, ang, len);
+            });
+          } else if (t < L + 1000) {
+            if (!b.burst) b.burst = burstParts(b, G);
+            drawParts(b.burst, t - (L + 420));
+          }
+          for (const s of b.shots) {
+            const f = seg(t, s, s + b.fl);
+            if (f <= 0 || f >= 1) continue;
+            icicle(lerp(sx, vx, f), lerp(sy, vy - sz * 0.08, f), ang, sz * 0.34);
+          }
+          drawAtk(b, ax, ay, {});
+        }
+      },
+
+      // ---------- KOMÍN: ruka, hod do komína, oheň, dým ----------
+      '1:4': {
+        dur: 2950,
+        init(b) { const G = geo(b); b.P = near(G, 0.95); },
+        sfx() {
+          tone(300, 0.3, 'square', 0.035, 0.45, 700); tone(500, 0.05, 'square', 0.06, 0.8);
+          noise(0.4, 0.05, 0.9); tone(650, 0.4, 'triangle', 0.04, 0.9, 180);
+          tone(90, 0.15, 'square', 0.1, 1.4);
+          for (let i = 0; i < 10; i++) noise(0.04, 0.07, 1.45 + i * 0.05 + Math.random() * 0.03);
+          noise(0.7, 0.05, 1.85); tone(140, 0.5, 'sine', 0.06, 1.85, 70);
+        },
+        draw(b, t) {
+          const G = geo(b), { u, sz } = bx();
+          const [vx, vy] = G.V;
+          const [ax, ay] = mv(G, t, { melee: true, k: 0.95, tA: 400, tL0: 2450, tL1: 2800 });
+          const P = near(G, 0.95);
+          const dx = vx - P[0], dy = vy - P[1], L = Math.hypot(dx, dy) || 1;
+          const root = [P[0] + dx / L * sz * 0.22, P[1] - sz * 0.02];
+          const top = [P[0], P[1] - sz * 0.36];
+          let hand = null, vpos = null, vrot = 0, vsc = 1;
+          if (t >= 450 && t < 1550) {
+            if (t < 800) { const f = ease(seg(t, 450, 800)); hand = [lerp(root[0], vx, f), lerp(root[1], vy, f)]; }
+            else if (t < 900) hand = [vx, vy];
+            else if (t < 1380) {
+              const f = ease(seg(t, 900, 1380));
+              hand = [lerp(vx, top[0], f), lerp(vy, top[1], f) - Math.sin(Math.PI * f) * sz * 1.1];
+              vpos = hand; vrot = f * 6.28; vsc = lerp(1, 0.5, f);
+            } else { const f = ease(seg(t, 1380, 1550)); hand = [lerp(top[0], root[0], f), lerp(top[1], root[1], f)]; }
+          }
+          if (t < 900) drawSpr(spriteOf(b.v), vx, vy);
+          drawAtk(b, ax, ay, {});
+          if (hand) {
+            ctx.lineCap = 'round';
+            ctx.strokeStyle = '#2b0a0a'; ctx.lineWidth = sz * 0.16;
+            ctx.beginPath(); ctx.moveTo(root[0], root[1]); ctx.lineTo(hand[0], hand[1]); ctx.stroke();
+            ctx.strokeStyle = '#d9252f'; ctx.lineWidth = sz * 0.11;
+            ctx.beginPath(); ctx.moveTo(root[0], root[1]); ctx.lineTo(hand[0], hand[1]); ctx.stroke();
+            ctx.lineCap = 'butt';
+            const hx = hand[0] - (hand[0] - root[0]) * 0.12, hy = hand[1] - (hand[1] - root[1]) * 0.12;
+            pell(hx, hy, sz * 0.08, sz * 0.08, '#ffffff');
+            pell(hand[0], hand[1], sz * 0.08, sz * 0.08, '#1c1414');
+          }
+          if (vpos) drawSpr(spriteOf(b.v), vpos[0], vpos[1], { center: true, rot: vrot, sx: vsc, sy: vsc });
+          // oheň v komíně
+          const fi = seg(t, 1400, 1480) * (1 - seg(t, 1850, 2000));
+          if (fi > 0) {
+            const bt = Math.floor(t / 70);
+            for (let i = 0; i < 6; i++) {
+              const x = b.P[0] + (i - 2.5) * u * 2.5 - u;
+              const h = (3 + hsh(i, bt) * 8) * u * fi;
+              const y0 = b.P[1] - sz * 0.36;
+              blk(x, y0 - h, u * 2.5, h, '#d9252f');
+              blk(x, y0 - h * 0.75, u * 2.5, h * 0.55, '#ff8a2a');
+              blk(x + u * 0.5, y0 - h * 0.45, u * 1.5, h * 0.3, '#ffd23f');
+            }
+          }
+          // oblak dýmu
+          for (let i = 0; i < 6; i++) {
+            const dt = t - (1850 + i * 110);
+            if (dt < 0 || dt > 1000) continue;
+            const f = dt / 1000;
+            const x = b.P[0] + (hsh(i, 7) - 0.5) * sz * 0.5 + Math.sin(f * 4 + i) * sz * 0.08;
+            const y = b.P[1] - sz * 0.45 - f * sz * 1.2;
+            const r = sz * (0.13 + f * 0.22);
+            ctx.globalAlpha = 0.85 * (1 - f);
+            pell(x, y, r, r * 0.8, '#8a8f9c'); pell(x - r * 0.15, y - r * 0.15, r * 0.7, r * 0.55, '#c6cad3');
+            ctx.globalAlpha = 1;
+          }
+        }
+      },
+
+      // ---------- LEDOVÝ OBELISK: kouzlo, zrcadlo, smích ----------
+      '0:4': {
+        dur: 2850,
+        sfx() {
+          tone(400, 0.35, 'sine', 0.05, 0, 1200); tone(170, 0.7, 'sawtooth', 0.025, 0.35);
+          for (let i = 0; i < 6; i++) tone(2000 + Math.random() * 1500, 0.05, 'triangle', 0.03, 0.4 + i * 0.11);
+          [1568, 1976, 2349, 3136].forEach((f, i) => tone(f, 0.12, 'triangle', 0.05, 0.9 + i * 0.07));
+          [520, 470, 430, 390, 350].forEach((f, i) => tone(f, 0.09, 'square', 0.06, 1.28 + i * 0.12, f * 0.85));
+          tone(2800, 0.15, 'triangle', 0.06, 2.3);
+        },
+        draw(b, t) {
+          const G = geo(b), { u, sz } = bx();
+          const [vx, vy] = G.V;
+          const [ax, ay] = mv(G, t, { tL0: 2450, tL1: 2800 });
+          const tip = [G.F[0], G.F[1] - sz * 0.33];
+          const morph = ease(seg(t, 850, 1250));
+          let mpos = [vx, vy], msc = 1, ma = morph;
+          if (t >= 1750) {
+            const f = ease(seg(t, 1750, 2350));
+            mpos = [lerp(vx, G.F[0], f), lerp(vy, G.F[1] - sz * 0.15, f) - Math.sin(Math.PI * f) * sz * 1.2];
+            msc = lerp(1, 0.55, f); ma = 1 - seg(t, 2200, 2380);
+          }
+          const behind = t >= 2050;
+          if (behind && ma > 0) mirror(mpos[0], mpos[1], msc, ma);
+          if (t < 1250) drawSpr(tinted(b.v, '#e4d4ff', ease(seg(t, 500, 1000)) * 0.7), vx, vy, { alpha: 1 - morph });
+          if (!behind && morph > 0) mirror(mpos[0], mpos[1], msc, ma);
+          const laugh = t > 1250 && t < 1900;
+          drawAtk(b, ax, ay, { rot: laugh ? Math.sin(t * 0.035) * 0.09 : 0 });
+          if (laugh) bubble('HA HA HA!', ax, ay - sz * 0.5);
+          if (t < 1100) {
+            const gl = seg(t, 0, 350);
+            pell(tip[0], tip[1], u * (2 + 2 * gl + Math.sin(t * 0.05)), u * (2 + 2 * gl), 'rgba(185,140,255,0.85)');
+          }
+          if (t >= 350 && t < 1050) {
+            const bt = Math.floor(t / 60), pts = [];
+            for (let i = 0; i <= 8; i++) {
+              const f = i / 8, j = (i === 0 || i === 8) ? 0 : (hsh(i, bt) - 0.5) * sz * 0.16;
+              const x = lerp(tip[0], vx, f), y = lerp(tip[1], vy - sz * 0.05, f);
+              const ang = Math.atan2(vy - tip[1], vx - tip[0]) + Math.PI / 2;
+              pts.push([x + Math.cos(ang) * j, y + Math.sin(ang) * j]);
+            }
+            for (const [w, c] of [[sz * 0.08, 'rgba(185,140,255,0.8)'], [sz * 0.03, '#ffffff']]) {
+              ctx.strokeStyle = c; ctx.lineWidth = w; ctx.lineJoin = 'round';
+              ctx.beginPath(); pts.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.stroke();
+            }
+            for (let i = 0; i < 5; i++) blk(vx + (hsh(i, bt + 9) - 0.5) * sz * 0.8, vy + (hsh(i, bt + 3) - 0.6) * sz * 0.9, u * 2, u * 2, i % 2 ? '#ffffff' : '#d8c4ff');
+          }
+        }
+      },
+
+      // ---------- ANDĚL: paprsek z nebe, hvězdička ----------
+      '1:5': {
+        dur: 2900,
+        init(b) { const r = b.rnd; b.spk = []; for (let i = 0; i < 26; i++) b.spk.push({ ox: (r() - 0.5) * 0.6, t: 420 + r() * 900 }); },
+        sfx() {
+          [523, 659, 784, 1046].forEach(f => tone(f, 1.1, 'triangle', 0.03, 0.4));
+          for (let i = 0; i < 8; i++) tone(i % 2 ? 2093 : 2637, 0.07, 'triangle', 0.03, 0.45 + i * 0.12);
+          tone(1046, 0.3, 'sine', 0.04, 1.15, 2093);
+          [1046, 1318, 1568, 2093, 2637].forEach((f, i) => tone(f, 0.12, 'triangle', 0.05, 1.45 + i * 0.13));
+        },
+        draw(b, t) {
+          const G = geo(b), { u, sz } = bx();
+          const [vx, vy] = G.V;
+          const [ax, ay] = mv(G, t, { tL0: 2500, tL1: 2850 });
+          const bi = seg(t, 400, 550) * (1 - seg(t, 1250, 1450));
+          if (bi > 0) {
+            const w = sz * 0.7 * (0.85 + 0.15 * Math.sin(t * 0.03)), bottom = vy + sz * 0.45;
+            ctx.globalAlpha = 0.35 * bi; blk(vx - w / 2, 0, w, bottom, '#ffe27a');
+            ctx.globalAlpha = 0.55 * bi; blk(vx - w / 5, 0, w * 0.4, bottom, '#fffbe6');
+            ctx.globalAlpha = 1;
+            for (const q of b.spk) { const dt = t - q.t; if (dt < 0 || dt > 500) continue; blk(vx + q.ox * sz, (dt / 500) * bottom, u * 2, u * 2, '#fff6c0'); }
+          }
+          if (t < 1350) {
+            const sc = 1 - 0.75 * ease(seg(t, 1150, 1350));
+            drawSpr(tinted(b.v, '#ffd23f', ease(seg(t, 600, 1150)) * 0.9), vx, vy, { center: true, sx: sc, sy: sc });
+          } else if (t < 2450) {
+            const f = seg(t, 1350, 2450);
+            const x = vx + Math.sin(f * 9) * sz * 0.06, y = lerp(vy, -sz * 0.3, ease(f));
+            ctx.globalAlpha = 1 - seg(t, 2150, 2450);
+            for (let i = 1; i <= 4; i++) blk(x + Math.sin((f - i * 0.03) * 9) * sz * 0.06 - u, y + i * sz * 0.09, u * 2, u * 2, i % 2 ? '#fff6c0' : '#ffd23f');
+            star(x, y, sz * (0.12 + 0.03 * Math.sin(t * 0.025)), '#ffd23f', '#fffbe6');
+            ctx.globalAlpha = 1;
+          }
+          drawAtk(b, ax, ay, {});
+          if (t < 1450) star(ax, ay - sz * 0.56, sz * 0.09 * (0.6 + 0.4 * seg(t, 0, 400)), '#ffd23f', '#fffbe6');
+        }
+      },
+
+      // ---------- SNĚHOVÁ KRÁLOVNA: ledový polibek ----------
+      '0:5': {
+        dur: 2900,
+        sfx() {
+          tone(1568, 0.35, 'sine', 0.03, 0); tone(2093, 0.35, 'sine', 0.02, 0.1);
+          tone(700, 0.14, 'sine', 0.06, 0.4, 1150); noise(0.5, 0.02, 0.45);
+          tone(80, 0.13, 'sine', 0.16, 1.0); tone(80, 0.13, 'sine', 0.16, 1.22);
+          tone(2637, 0.2, 'triangle', 0.04, 1.3); tone(3136, 0.25, 'triangle', 0.04, 1.38);
+          noise(0.9, 0.06, 1.72); tone(500, 0.8, 'sine', 0.02, 1.72, 250);
+        },
+        draw(b, t) {
+          const G = geo(b), { u, sz } = bx();
+          const [vx, vy] = G.V;
+          const [ax, ay] = mv(G, t, { tL0: 2500, tL1: 2850 });
+          if (t < 1750) {
+            const blue = ease(seg(t, 1000, 1350)), white = ease(seg(t, 1300, 1700));
+            drawSpr(white > 0 ? tinted(b.v, '#f4fbff', 0.35 + white * 0.55) : tinted(b.v, '#9fd4ff', blue * 0.45), vx, vy);
+            if (t >= 1000 && t < 1550) { ctx.globalAlpha = 1 - seg(t, 1420, 1550); heart(vx, vy, sz * (0.1 + 0.02 * Math.sin(t * 0.03))); ctx.globalAlpha = 1; }
+          } else {
+            if (!b.dust) b.dust = dustParts(b, G);
+            drawParts(b.dust, t - 1750);
+          }
+          if (t < 500) {
+            ctx.globalAlpha = 0.5 * Math.sin(Math.PI * t / 500);
+            pell(G.F[0], G.F[1], sz * 0.45, sz * 0.5, '#bfe6ff');
+            ctx.globalAlpha = 1;
+          }
+          const wave = t > 1600 && t < 1850;
+          drawAtk(b, ax, ay, { rot: wave ? Math.sin((t - 1600) * 0.025) * 0.08 : 0 });
+          const f = seg(t, 400, 1000);
+          if (f > 0 && f < 1) flake(lerp(G.F[0], vx, f), lerp(G.F[1] - sz * 0.15, vy, f) - Math.sin(Math.PI * f) * sz * 0.3, sz * 0.12, t * 0.01);
+        }
+      },
+
+      // ---------- SANTA: zabalí do dárku, Ho ho ho, do pytle ----------
+      '1:6': {
+        dur: 2700,
+        sfx() {
+          noise(0.5, 0.04, 0.3);
+          tone(1200, 0.05, 'square', 0.06, 0.85); tone(1600, 0.06, 'square', 0.05, 0.92);
+          [2637, 3136, 2637, 3136].forEach((f, i) => { tone(f, 0.05, 'triangle', 0.04, 0.95 + i * 0.07); noise(0.03, 0.03, 0.95 + i * 0.07); });
+          [0, 0.26, 0.52].forEach(w => tone(165, 0.2, 'square', 0.07, 1.05 + w, 120));
+          noise(0.3, 0.04, 1.65); tone(110, 0.12, 'square', 0.08, 2.05);
+        },
+        draw(b, t) {
+          const G = geo(b), { u, sz } = bx();
+          const [vx, vy] = G.V;
+          const [ax, ay] = mv(G, t, { melee: true, k: 0.8, tA: 280, tL0: 2330, tL1: 2650 });
+          const P = near(G, 0.8);
+          const by = vy + sz * 0.45, gw = sz * 0.62, gh = sz * 0.72;
+          if (t < 850) drawSpr(spriteOf(b.v), vx, vy);
+          const sd = Math.sign(P[0] - vx) || 1;
+          const sk = [P[0] + sd * sz * 0.55, P[1] + sz * 0.16];
+          const sa = seg(t, 1450, 1600) * (1 - seg(t, 2200, 2400));
+          const wob = (t > 2050 && t < 2200) ? Math.sin(t * 0.08) * u * 2 : 0;
+          if (sa > 0) sack(sk[0], sk[1], sa, wob);
+          if (t < 2050) {
+            let cx = vx, bot = by, s = 1;
+            if (t >= 1650) {
+              const f = ease(seg(t, 1650, 2050));
+              cx = lerp(vx, sk[0], f); bot = lerp(by, sk[1] - sz * 0.22, f) - Math.sin(Math.PI * f) * sz * 0.7; s = lerp(1, 0.4, f);
+            }
+            const bow = t < 850 ? 0 : Math.min(1, seg(t, 850, 950) * 1.3);
+            gift(cx, bot, gw * s, gh * s * ease(seg(t, 300, 850)), bow);
+          }
+          const wink = t > 1000 && t < 1700 && S.pieces === 'xmas';
+          drawAtk(b, ax, ay, {
+            over: wink ? (x, y) => { const L = x - sz / 2, T = y - sz / 2; blk(L + 17 * u, T + 10 * u, 3 * u, u, '#1c1414'); blk(L + 17 * u, T + 9 * u, 3 * u, u, '#f7c49c'); } : null
+          });
+          if (t > 1000 && t < 1750) bubble('HO HO HO!', ax, ay - sz * 0.52);
+        }
+      },
+
+      // ---------- KRÁL MRÁZ: mrazivý vítr, ledové květy ----------
+      '0:6': {
+        dur: 3000,
+        init(b) {
+          const r = b.rnd, G = geo(b), S0 = sqPx;
+          const ox = G.F[0] / S0, oy = G.F[1] / S0;
+          const seeds = [[ox, oy], [G.V[0] / S0, G.V[1] / S0]];
+          for (let i = 0; i < 14; i++) seeds.push([0.3 + r() * 7.4, 0.3 + r() * 7.4]);
+          b.fr = [];
+          const push = (x0, y0, x1, y1) => b.fr.push({ x0, y0, x1, y1, d: Math.hypot((x0 + x1) / 2 - ox, (y0 + y1) / 2 - oy) });
+          for (const [sx, sy] of seeds) {
+            const a0 = r() * 6.283;
+            for (let k = 0; k < 6; k++) {
+              const a = a0 + k * Math.PI / 3, len = 0.35 + r() * 0.6;
+              push(sx, sy, sx + Math.cos(a) * len, sy + Math.sin(a) * len);
+              for (const fp of [0.45, 0.75]) {
+                const qx = sx + Math.cos(a) * len * fp, qy = sy + Math.sin(a) * len * fp, bl = len * 0.3;
+                for (const s of [-1, 1]) { const aa = a + s * Math.PI / 3; push(qx, qy, qx + Math.cos(aa) * bl, qy + Math.sin(aa) * bl); }
+              }
+            }
+          }
+          b.maxD = Math.max(...b.fr.map(q => q.d)) + 0.1;
+          b.tw = [];
+          for (let i = 0; i < 22; i++) b.tw.push([r() * 8, r() * 8, 1300 + r() * 500]);
+        },
+        sfx() {
+          noise(1.2, 0.05, 0); tone(300, 1.0, 'sine', 0.02, 0, 150);
+          for (let i = 0; i < 15; i++) tone(2000 + Math.random() * 2000, 0.06, 'triangle', 0.03, 0.3 + i * 0.07);
+          tone(110, 0.6, 'triangle', 0.06, 1.3);
+          tone(1568, 0.5, 'sine', 0.03, 1.7, 3136);
+          for (let i = 0; i < 4; i++) tone(1200, 0.08, 'sine', 0.04, 2.0 + i * 0.16, 600);
+        },
+        draw(b, t) {
+          const G = geo(b), { u, sz } = bx();
+          const [vx, vy] = G.V;
+          const [ax, ay] = mv(G, t, { tL0: 2650, tL1: 2950 });
+          if (t < 2300) {
+            const a = 1 - ease(seg(t, 1700, 2300));
+            if (a > 0) drawSpr(tinted(b.v, '#e8f6ff', ease(seg(t, 700, 1300)) * 0.85), vx, vy, { alpha: a });
+          }
+          if (t >= 1700 && t < 2400) { if (!b.burst) b.burst = burstParts(b, G); drawParts(b.burst, t - 1700); }
+          // jinovatka přes celou šachovnici
+          const fa = seg(t, 300, 700) * (1 - seg(t, 1900, 2700));
+          if (fa > 0) {
+            ctx.globalAlpha = 0.28 * fa; blk(0, 0, boardPx, boardPx, '#bfe6ff'); ctx.globalAlpha = 1;
+            const R0 = ease(seg(t, 300, 1300)) * b.maxD;
+            ctx.strokeStyle = `rgba(242,251,255,${(0.9 * fa).toFixed(3)})`;
+            ctx.lineWidth = Math.max(1, u); ctx.lineCap = 'square';
+            ctx.beginPath();
+            for (const q of b.fr) if (q.d <= R0) { ctx.moveTo(q.x0 * sqPx, q.y0 * sqPx); ctx.lineTo(q.x1 * sqPx, q.y1 * sqPx); }
+            ctx.stroke(); ctx.lineCap = 'butt';
+            for (const [x, y, tt] of b.tw) if (t > tt && t < tt + 260) blk(x * sqPx - u, y * sqPx - u, u * 3, u * 3, '#ffffff');
+          }
+          if (t < 700) {
+            const f = t / 700;
+            ctx.globalAlpha = 1 - f;
+            for (let i = 0; i < 12; i++) {
+              const a = i * Math.PI / 6, r1 = f * sz * 3, r2 = r1 + sz * 0.4;
+              for (let s = 0; s <= 4; s++) { const rr = lerp(r1, r2, s / 4); blk(G.F[0] + Math.cos(a) * rr - u, G.F[1] + Math.sin(a) * rr - u, u * 2, u * 2, '#ffffff'); }
+            }
+            ctx.globalAlpha = 1;
+            ctx.globalAlpha = 0.45 * Math.sin(Math.PI * f);
+            pell(G.F[0], G.F[1], sz * 0.45, sz * 0.5, '#bfe6ff');
+            ctx.globalAlpha = 1;
+          }
+          drawAtk(b, ax, ay, {});
+        }
+      }
+    };
+
+    function startBattle(m) {
+      const from = R.moveFrom(m), to = R.moveTo(m);
+      const ep = R.moveFlag(m) & 1;
+      const vsq = ep ? to + (R.sideToMove() === 0 ? -16 : 16) : to;
+      const p = R.pieceAt(from), v = R.pieceAt(vsq);
+      const sc = BATTLES[(p >> 3) + ':' + (p & 7)];
+      const b = { m, p, v, from, to, vsq, sc, quiet: true, t0: performance.now(), rnd: rng((Math.random() * 1e9) | 0) };
+      const d = sc.init ? sc.init(b) : 0;
+      b.dur = d || sc.dur;
+      battle = b;
+      if (sc.sfx) sc.sfx(b);
+    }
+    function startGlide(m) {
+      const from = R.moveFrom(m), to = R.moveTo(m);
+      battle = { m, p: R.pieceAt(from), v: 0, from, to, vsq: -1, sc: BATTLES.glide, quiet: false, t0: performance.now(), dur: BATTLES.glide.dur, rnd: rng(1) };
+    }
+    function battleStep(now) {
+      if (battle && now - battle.t0 >= battle.dur) {
+        const m = battle.m, q = battle.quiet;
+        battle = null;
+        commitMove(m, q);
+      }
+    }
+    function battleShake(now) {
+      if (!battle || !battle.sc.shake) return null;
+      return battle.sc.shake(battle, now - battle.t0);
+    }
+    function renderBattle(now) {
+      if (!battle) return;
+      battle.sc.draw(battle, Math.max(0, Math.min(now - battle.t0, battle.dur - 1)));
+    }
+
     function draw(now) {
       const th = THEMES[S.theme];
       ctx.imageSmoothingEnabled = false;
+      battleStep(now);
+      const shk = battleShake(now);
+      if (shk) { ctx.fillStyle = '#000'; ctx.fillRect(0, 0, boardPx, boardPx); ctx.save(); ctx.translate(Math.round(shk[0]), Math.round(shk[1])); }
       // pole
       for (let r = 0; r < 8; r++) {
         for (let f = 0; f < 8; f++) {
@@ -2638,12 +3556,12 @@ function createChessEngine() {
         }
       }
       // poslední tah
-      if (lastMove && !anim) {
+      if (lastMove && !anim && !battle) {
         fillSq(lastMove.from, 'rgba(255, 214, 70, 0.33)');
         fillSq(lastMove.to, 'rgba(255, 214, 70, 0.45)');
       }
       // šach
-      if (!anim && R.inCheck()) {
+      if (!anim && !battle && R.inCheck()) {
         const k = R.kingSquare(R.sideToMove());
         const a = 0.35 + 0.25 * Math.sin(now / 120);
         fillSq(k, `rgba(255, 40, 30, ${a.toFixed(2)})`);
@@ -2668,6 +3586,7 @@ function createChessEngine() {
           }
         }
       }
+      drawDecals(now);
       // figury
       for (let r = 0; r < 8; r++) {
         for (let f = 0; f < 8; f++) {
@@ -2675,6 +3594,7 @@ function createChessEngine() {
           let p = R.pieceAt(sq);
           if (!p) continue;
           if (anim && sq === anim.from) continue;
+          if (battle && (sq === battle.from || sq === battle.vsq)) continue;
           if (drag && drag.moved && sq === drag.from) continue;
           const [x, y] = sqToXY(sq);
           drawPiece(p, x, y, sqPx);
@@ -2706,6 +3626,7 @@ function createChessEngine() {
           frameSq(anim.to, 'rgba(255, 214, 70, 0.9)', 3);
         }
       }
+      renderBattle(now);
       // souřadnice
       const fs = Math.max(7, Math.round(sqPx / 8));
       ctx.font = `${fs}px 'Press Start 2P', monospace`;
@@ -2732,6 +3653,7 @@ function createChessEngine() {
         const s = sqPx * 1.15;
         drawPiece(R.pieceAt(drag.from), drag.x - s / 2, drag.y - s / 2 - sqPx * 0.15, s);
       }
+      if (shk) ctx.restore();
     }
 
     // padající sníh v pozadí
@@ -2869,7 +3791,7 @@ function createChessEngine() {
     }
 
     function renderButtons() {
-      $('btn-undo').disabled = !game.moves.length || !!anim;
+      $('btn-undo').disabled = !game.moves.length || !!anim || !!battle;
       $('btn-hint').disabled = !canHumanMove();
     }
 
@@ -2961,7 +3883,7 @@ function createChessEngine() {
     $('btn-about-close').addEventListener('click', () => showOverlay('ov-menu'));
 
     // Nastavení
-    const SET_GROUPS = [['set-theme', 'theme', v => v], ['set-pieces', 'pieces', v => v], ['set-blink', 'blink', v => v === '1'], ['set-notation', 'notation', v => v], ['set-sound', 'sound', v => v === '1'], ['set-snow', 'snow', v => v === '1'], ['set-crt', 'crt', v => v === '1']];
+    const SET_GROUPS = [['set-theme', 'theme', v => v], ['set-pieces', 'pieces', v => v], ['set-battles', 'battles', v => v === '1'], ['set-blink', 'blink', v => v === '1'], ['set-notation', 'notation', v => v], ['set-sound', 'sound', v => v === '1'], ['set-snow', 'snow', v => v === '1'], ['set-crt', 'crt', v => v === '1']];
     function renderSettings() {
       for (const [id, key] of SET_GROUPS) {
         document.querySelectorAll('#' + id + ' .opt').forEach(b => {
@@ -3198,7 +4120,7 @@ function createChessEngine() {
     }
 
     // pro testy
-    window.__chess = { R, openLegend, get game() { return game; }, get thinking() { return thinking; }, get anim() { return anim; }, clickSquare, newGame, undo, get selected() { return selected; } };
+    window.__chess = { R, openLegend, sqToXY, get sqPx() { return sqPx; }, setFlipped(v) { flipped = v; }, get battle() { return battle; }, startBattle, playMove, commitMove, replay, renderAll, setGame(g) { game = g; }, get game() { return game; }, get thinking() { return thinking; }, get anim() { return anim; }, clickSquare, newGame, undo, get selected() { return selected; } };
   })();
   </script>
   <script>
