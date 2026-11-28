@@ -1,0 +1,3211 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+  <meta name="theme-color" content="#0a1226" />
+  <title>Christmas Chess</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap&subset=latin-ext" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #0a1226;
+      --panel: #121c36;
+      --line: #c98a2b;
+      --gold: #ffc14d;
+      --text: #f1e6cc;
+      --dim: #9c937e;
+      --red: #ff5a4e;
+      --green: #7dff8a;
+      --btn: #23293f;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'VT323', 'Courier New', monospace;
+      overflow: hidden;
+      -webkit-user-select: none;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+      touch-action: manipulation;
+    }
+    body {
+      background:
+        radial-gradient(ellipse at 50% 25%, #1d3264 0%, #0a1226 70%);
+    }
+    /* jemné řádkování obrazovky */
+    body.crt::after {
+      content: '';
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      background: repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.16) 0px, rgba(0, 0, 0, 0.16) 1px, transparent 1px, transparent 3px);
+      z-index: 50;
+    }
+
+    #snow { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 0; image-rendering: pixelated; }
+    #app {
+      position: relative;
+      z-index: 1;
+      height: 100vh;
+      height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      padding: max(6px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) max(6px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+      gap: 6px;
+    }
+
+    #title {
+      font-family: 'Press Start 2P', monospace;
+      font-size: 15px;
+      color: var(--gold);
+      text-align: center;
+      letter-spacing: 2px;
+      text-shadow: 2px 2px 0 #7a0f12;
+      padding: 2px 0;
+      white-space: nowrap;
+    }
+
+    #main {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      gap: 10px;
+      align-items: stretch;
+      justify-content: center;
+    }
+
+    #board-box {
+      flex: 1 1 auto;
+      min-width: 0;
+      min-height: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    #board-frame {
+      padding: 8px;
+      background: linear-gradient(135deg, #8e1c22, #3f080c);
+      border: 3px solid #1a0406;
+      border-radius: 6px;
+      box-shadow: 0 0 0 2px var(--line), 0 10px 30px rgba(0, 0, 0, 0.6);
+    }
+    body.theme-xmas #board-frame { background: linear-gradient(135deg, #1f6b34, #0b2e15); }
+    body.theme-wood #board-frame { background: linear-gradient(135deg, #5b3a1e, #2e1b0c); }
+
+    #board {
+      display: block;
+      touch-action: none;
+      cursor: pointer;
+    }
+
+    #panel {
+      flex: 0 0 340px;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      background: var(--panel);
+      border: 3px solid var(--line);
+      border-radius: 8px;
+      padding: 8px 10px;
+      box-shadow: inset 0 0 0 2px #000;
+    }
+
+    #status {
+      font-family: 'Press Start 2P', monospace;
+      font-size: 13px;
+      line-height: 1.5;
+      color: var(--gold);
+      min-height: 22px;
+    }
+    #status.check { color: var(--red); animation: blinkTxt 0.5s steps(2) infinite; }
+    @keyframes blinkTxt { 50% { opacity: 0.25; } }
+
+    #players {
+      font-size: 22px;
+      color: var(--text);
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+      line-height: 1;
+    }
+    #players .tomove { color: var(--gold); }
+
+    #think {
+      font-size: 20px;
+      color: var(--green);
+      background: #050806;
+      border: 2px solid #1d3a22;
+      padding: 3px 6px;
+      min-height: 48px;
+      line-height: 1.05;
+      overflow: hidden;
+    }
+    #think.idle { color: #3d8a49; }
+    #think .pv { color: #b9ffc2; display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+    #captured {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      min-height: 40px;
+    }
+    .cap-row { display: flex; align-items: center; gap: 1px; height: 19px; font-size: 20px; color: var(--dim); }
+    .cap-row canvas { width: 20px; height: 20px; }
+
+    #moves {
+      flex: 1 1 auto;
+      min-height: 60px;
+      overflow-y: auto;
+      font-size: 22px;
+      line-height: 1.1;
+      background: #0c0f1b;
+      border: 2px solid #2b3250;
+      padding: 4px 6px;
+      display: grid;
+      grid-template-columns: 3.2em 1fr 1fr;
+      align-content: start;
+      column-gap: 4px;
+      scrollbar-width: thin;
+    }
+    #moves .num { color: var(--dim); }
+    #moves .mv.last { color: #111; background: var(--gold); padding: 0 3px; }
+
+    #buttons {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 5px;
+    }
+
+    .btn {
+      font-family: 'VT323', monospace;
+      font-size: 22px;
+      line-height: 1;
+      color: var(--text);
+      background: var(--btn);
+      border: 2px solid var(--line);
+      border-radius: 5px;
+      padding: 7px 4px 6px;
+      cursor: pointer;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: clip;
+      box-shadow: 0 3px 0 #000;
+      touch-action: manipulation;
+    }
+    .btn:active { transform: translateY(2px); box-shadow: 0 1px 0 #000; }
+    .btn:disabled { opacity: 0.35; }
+    .btn.on { background: var(--gold); color: #1a1000; }
+    .btn .ico { display: block; font-size: 20px; margin-bottom: 2px; }
+    body.kb-nav .btn:focus,
+    body.kb-nav .opt:focus {
+      outline: 3px solid #fff;
+      outline-offset: 2px;
+    }
+
+    /* ---------- překryvná okna ---------- */
+    .overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(4, 5, 10, 0.82);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 20;
+      padding: 12px;
+    }
+    .overlay.show { display: flex; }
+    .dialog {
+      background: var(--panel);
+      border: 3px solid var(--line);
+      border-radius: 8px;
+      box-shadow: 0 0 0 3px #000, 0 20px 50px rgba(0, 0, 0, 0.8);
+      padding: 14px 16px;
+      width: min(460px, 100%);
+      max-height: 100%;
+      overflow-y: auto;
+      text-align: center;
+    }
+    .dialog h2 {
+      font-family: 'Press Start 2P', monospace;
+      font-size: 15px;
+      color: var(--gold);
+      margin: 4px 0 12px;
+      line-height: 1.5;
+    }
+    .dialog p { font-size: 22px; margin: 6px 0 10px; line-height: 1.1; }
+    .row-label { font-size: 20px; color: var(--dim); margin: 8px 0 4px; text-align: left; }
+    .opts { display: flex; gap: 6px; flex-wrap: wrap; }
+    .opts .opt { flex: 1 1 0; }
+    .opt {
+      font-family: 'VT323', monospace;
+      font-size: 22px;
+      color: var(--text);
+      background: var(--btn);
+      border: 2px solid #4a5170;
+      border-radius: 5px;
+      padding: 6px 4px;
+      cursor: pointer;
+      min-width: 0;
+    }
+    .opt.sel { border-color: var(--gold); background: #3a2c0c; color: var(--gold); }
+    .level-row { display: flex; align-items: center; gap: 6px; }
+    .level-row .opt { flex: 0 0 48px; }
+    #level-name small { display: block; font-size: 18px; color: var(--dim); }
+    #level-name {
+      flex: 1;
+      font-size: 24px;
+      color: var(--gold);
+      background: #0c0f1b;
+      border: 2px solid #2b3250;
+      padding: 5px 4px;
+    }
+    .menu-list { display: flex; flex-direction: column; gap: 7px; }
+    .menu-list .btn { width: 100%; padding: 9px 6px; font-size: 24px; }
+    .big-btn { margin-top: 14px; width: 100%; font-size: 26px; padding: 10px; background: #3a2c0c; color: var(--gold); border-color: var(--gold); }
+    #promo-choices { display: flex; gap: 8px; justify-content: center; }
+    #promo-choices .opt { padding: 6px; }
+    #promo-choices canvas { width: 56px; height: 56px; display: block; }
+    .about { font-size: 21px; text-align: left; line-height: 1.15; }
+    .about b { color: var(--gold); font-weight: normal; }
+    #legend { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 10px; text-align: left; margin-top: 4px; }
+    #legend .lg-head { font-family: 'Press Start 2P', monospace; font-size: 10px; color: var(--gold); text-align: center; padding: 2px 0 6px; line-height: 1.5; }
+    #legend .lg { display: flex; align-items: center; gap: 6px; font-size: 20px; line-height: 1; }
+    #legend .lg canvas { width: 48px; height: 48px; flex: 0 0 48px; background: rgba(255,255,255,0.06); border-radius: 4px; }
+    #legend .lg small { display: block; color: var(--dim); font-size: 17px; }
+
+    /* ---------- rozvržení ---------- */
+    @media (orientation: portrait), (max-aspect-ratio: 1/1) {
+      #main { flex-direction: column; align-items: stretch; }
+      #board-box { flex: 0 0 auto; }
+      #panel { flex: 1 1 auto; }
+      #buttons .btn { font-size: 20px; padding: 5px 1px 4px; }
+    }
+    @media (orientation: portrait) and (max-height: 700px) {
+      #title { font-size: 12px; padding: 0; }
+      #think { min-height: 40px; font-size: 18px; }
+      #captured { min-height: 0; }
+      .cap-row { height: 15px; }
+      .cap-row canvas { width: 15px; height: 15px; }
+      #moves { min-height: 44px; font-size: 20px; }
+      .btn { padding: 5px 2px 4px; font-size: 20px; }
+    }
+    @media (max-width: 380px) {
+      #buttons .btn { font-size: 18px; letter-spacing: -0.5px; padding-left: 0; padding-right: 0; }
+    }
+    @media (orientation: landscape) and (max-height: 520px) {
+      #title { display: none; }
+      #panel { flex-basis: 300px; padding: 5px 8px; gap: 4px; }
+      #status { font-size: 11px; min-height: 16px; }
+      #think { min-height: 40px; font-size: 18px; }
+      #moves { font-size: 20px; }
+      .btn { font-size: 19px; padding: 5px 2px 4px; }
+      .btn .ico { font-size: 17px; }
+    }
+    body.tv #buttons { display: none; }
+    body.tv #panel { flex-basis: 380px; }
+  </style>
+  <link rel="manifest" href="manifest.webmanifest" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Christmas Chess" />
+  <link rel="icon" type="image/png" href="../icons/icon-192.png" />
+  <link rel="apple-touch-icon" href="../icons/apple-touch-icon.png" />
+</head>
+<body class="crt">
+  <canvas id="snow"></canvas>
+  <div id="app">
+    <div id="title">❄ CHRISTMAS CHESS 🎅</div>
+    <div id="main">
+      <div id="board-box">
+        <div id="board-frame"><canvas id="board" width="512" height="512"></canvas></div>
+      </div>
+      <div id="panel">
+        <div id="status">ICE KINGDOM TO MOVE</div>
+        <div id="players"><span id="pl-white">❄ COMPUTER</span><span id="pl-black">🎅 YOU</span></div>
+        <div id="think" class="idle">READY</div>
+        <div id="captured">
+          <div class="cap-row" id="cap-white"></div>
+          <div class="cap-row" id="cap-black"></div>
+        </div>
+        <div id="moves"></div>
+        <div id="buttons">
+          <button type="button" class="btn" id="btn-new"><span class="ico">★</span>New</button>
+          <button type="button" class="btn" id="btn-undo"><span class="ico">↶</span>Undo</button>
+          <button type="button" class="btn" id="btn-hint"><span class="ico">?</span>Hint</button>
+          <button type="button" class="btn" id="btn-flip"><span class="ico">⇅</span>Flip</button>
+          <button type="button" class="btn" id="btn-menu"><span class="ico">☰</span>Menu</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Nová hra -->
+  <div class="overlay" id="ov-new">
+    <div class="dialog">
+      <h2>NEW GAME</h2>
+      <div class="row-label">Game:</div>
+      <div class="opts" id="opt-mode">
+        <button type="button" class="opt" data-v="cpu">Vs computer</button>
+        <button type="button" class="opt" data-v="pvp">Two players</button>
+      </div>
+      <div id="cpu-opts">
+        <div class="row-label">You play:</div>
+        <div class="opts" id="opt-color">
+          <button type="button" class="opt" data-v="1">🎅 Santa</button>
+          <button type="button" class="opt" data-v="0">❄ King Frost</button>
+          <button type="button" class="opt" data-v="r">? Random</button>
+        </div>
+        <div class="row-label" id="side-note">The Ice Kingdom (white) always moves first.</div>
+        <div class="row-label">Computer strength:</div>
+        <div class="level-row">
+          <button type="button" class="opt" id="lvl-down">◀</button>
+          <div id="level-name">4 · ELF</div>
+          <button type="button" class="opt" id="lvl-up">▶</button>
+        </div>
+      </div>
+      <button type="button" class="btn big-btn" id="btn-start">▶ PLAY</button>
+    </div>
+  </div>
+
+  <!-- Menu -->
+  <div class="overlay" id="ov-menu">
+    <div class="dialog">
+      <h2>MENU</h2>
+      <div class="menu-list">
+        <button type="button" class="btn" id="m-resume">▶ Resume</button>
+        <button type="button" class="btn" id="m-new">★ New game</button>
+        <button type="button" class="btn" id="m-undo">↶ Take back move</button>
+        <button type="button" class="btn" id="m-hint">? Hint</button>
+        <button type="button" class="btn" id="m-flip">⇅ Flip board</button>
+        <button type="button" class="btn" id="m-resign">⚑ Resign</button>
+        <button type="button" class="btn" id="m-legend">🎄 Pieces</button>
+        <button type="button" class="btn" id="m-settings">⚙ Settings</button>
+        <button type="button" class="btn" id="m-about">ⓘ About</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Nastavení -->
+  <div class="overlay" id="ov-settings">
+    <div class="dialog">
+      <h2>SETTINGS</h2>
+      <div class="row-label">Board:</div>
+      <div class="opts" id="set-theme">
+        <button type="button" class="opt" data-v="snow">Winter</button>
+        <button type="button" class="opt" data-v="xmas">Christmas</button>
+        <button type="button" class="opt" data-v="wood">Wood</button>
+      </div>
+      <div class="row-label">Pieces:</div>
+      <div class="opts" id="set-pieces">
+        <button type="button" class="opt" data-v="xmas">Christmas</button>
+        <button type="button" class="opt" data-v="classic">Classic</button>
+      </div>
+      <div class="row-label">Blink computer moves:</div>
+      <div class="opts" id="set-blink">
+        <button type="button" class="opt" data-v="1">On</button>
+        <button type="button" class="opt" data-v="0">Off</button>
+      </div>
+      <div class="row-label">Move notation:</div>
+      <div class="opts" id="set-notation">
+        <button type="button" class="opt" data-v="cz">Czech (J S V D K)</button>
+        <button type="button" class="opt" data-v="en">English (N B R Q K)</button>
+      </div>
+      <div class="row-label">Sound:</div>
+      <div class="opts" id="set-sound">
+        <button type="button" class="opt" data-v="1">On</button>
+        <button type="button" class="opt" data-v="0">Off</button>
+      </div>
+      <div class="row-label">Falling snow:</div>
+      <div class="opts" id="set-snow">
+        <button type="button" class="opt" data-v="1">Yes</button>
+        <button type="button" class="opt" data-v="0">No</button>
+      </div>
+      <div class="row-label">Scanlines:</div>
+      <div class="opts" id="set-crt">
+        <button type="button" class="opt" data-v="1">Yes</button>
+        <button type="button" class="opt" data-v="0">No</button>
+      </div>
+      <button type="button" class="btn big-btn" id="btn-settings-close">✔ DONE</button>
+    </div>
+  </div>
+
+  <!-- Proměna pěšce -->
+  <div class="overlay" id="ov-promo">
+    <div class="dialog">
+      <h2>PROMOTE PAWN</h2>
+      <div id="promo-choices"></div>
+    </div>
+  </div>
+
+  <!-- Konec hry -->
+  <div class="overlay" id="ov-over">
+    <div class="dialog">
+      <h2 id="over-title">MAT!</h2>
+      <p id="over-text"></p>
+      <div class="menu-list">
+        <button type="button" class="btn" id="over-new">★ New game</button>
+        <button type="button" class="btn" id="over-look">◉ Look at the board</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- O hře -->
+  <div class="overlay" id="ov-about">
+    <div class="dialog">
+      <h2>CHRISTMAS CHESS</h2>
+      <div class="about">
+        <p>Santa and his friends against the Ice Kingdom. Classic chess in the style of 1980s 8-bit computers.</p>
+        <p><b>Controls:</b> tap a piece, then tap where it should go (or drag it). Keyboard or remote: arrows, OK/Enter, Back/Esc = menu.</p>
+        <p><b>Strength:</b> levels 1–4 make human-like mistakes, 5–8 play at full strength with more thinking time.</p>
+        <p><b>Idea and testing:</b> George Rescator (Jiri Smejc)<br><b>Program and chess engine:</b> Claude (Anthropic)</p>
+        <p style="color:var(--dim)">© <span id="about-year">2026</span></p>
+      </div>
+      <button type="button" class="btn big-btn" id="btn-about-close">✔ BACK</button>
+    </div>
+  </div>
+
+  <!-- Figury -->
+  <div class="overlay" id="ov-legend">
+    <div class="dialog">
+      <h2>PIECES</h2>
+      <div id="legend"></div>
+      <button type="button" class="btn big-btn" id="btn-legend-close">✔ BACK</button>
+    </div>
+  </div>
+
+  <script id="engine-src">
+// =====================================================================
+//  RETRO ŠACHY – šachový engine
+//  Deska 0x88, alfa-beta (negamax) s iterativním prohlubováním,
+//  klidové prohledávání, transpoziční tabulka, nulový tah, LMR,
+//  řazení tahů (MVV-LVA, killer tahy, historie), knihovna zahájení.
+// =====================================================================
+function createChessEngine() {
+  'use strict';
+
+  const WHITE = 0, BLACK = 1;
+  const PAWN = 1, KNIGHT = 2, BISHOP = 3, ROOK = 4, QUEEN = 5, KING = 6;
+  const START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+
+  const FLAG_EP = 1, FLAG_CASTLE = 2, FLAG_DOUBLE = 4;
+
+  const KNIGHT_DIRS = [33, 31, 18, 14, -33, -31, -18, -14];
+  const BISHOP_DIRS = [17, 15, -17, -15];
+  const ROOK_DIRS = [16, -16, 1, -1];
+  const KING_DIRS = [17, 15, -17, -15, 16, -16, 1, -1];
+
+  const board = new Int8Array(128);
+  let side = WHITE, castle = 0, ep = -1, halfmove = 0, fullmove = 1;
+  const kingSq = [4, 116];
+  let hashLo = 0, hashHi = 0;
+
+  // ---------- Zobrist ----------
+  let seed = 0x2f6b1c3d;
+  function rnd32() {
+    seed ^= seed << 13; seed ^= seed >>> 17; seed ^= seed << 5;
+    return seed | 0;
+  }
+  const zPieceLo = new Int32Array(16 * 128), zPieceHi = new Int32Array(16 * 128);
+  for (let i = 0; i < 16 * 128; i++) { zPieceLo[i] = rnd32(); zPieceHi[i] = rnd32(); }
+  const zCastleLo = new Int32Array(16), zCastleHi = new Int32Array(16);
+  for (let i = 0; i < 16; i++) { zCastleLo[i] = rnd32(); zCastleHi[i] = rnd32(); }
+  const zEpLo = new Int32Array(8), zEpHi = new Int32Array(8);
+  for (let i = 0; i < 8; i++) { zEpLo[i] = rnd32(); zEpHi[i] = rnd32(); }
+  const zSideLo = rnd32(), zSideHi = rnd32();
+
+  function xorPiece(p, sq) {
+    const i = (p << 7) | sq;
+    hashLo ^= zPieceLo[i]; hashHi ^= zPieceHi[i];
+  }
+
+  // maska práv na rošádu podle pole (pohyb z/na pole ruší práva)
+  const castleMask = new Uint8Array(128).fill(15);
+  castleMask[0] = 15 & ~2; castleMask[7] = 15 & ~1; castleMask[4] = 15 & ~3;
+  castleMask[112] = 15 & ~8; castleMask[119] = 15 & ~4; castleMask[116] = 15 & ~12;
+
+  // ---------- zásobník pro vracení tahů ----------
+  const MAXU = 2048;
+  const uMove = new Int32Array(MAXU), uCap = new Int8Array(MAXU), uCastle = new Int8Array(MAXU);
+  const uEp = new Int16Array(MAXU), uHalf = new Int16Array(MAXU);
+  const uHashLo = new Int32Array(MAXU), uHashHi = new Int32Array(MAXU);
+  let up = 0;
+
+  // ---------- pomocné ----------
+  const sqName = (sq) => 'abcdefgh'[sq & 7] + ((sq >> 4) + 1);
+  const nameSq = (s) => (s.charCodeAt(0) - 97) + ((s.charCodeAt(1) - 49) << 4);
+
+  function moveFrom(m) { return m & 127; }
+  function moveTo(m) { return (m >> 7) & 127; }
+  function movePromo(m) { return (m >> 14) & 7; }
+  function moveFlag(m) { return m >> 17; }
+  function mkMove(from, to, promo, flag) { return from | (to << 7) | (promo << 14) | (flag << 17); }
+
+  // ---------- FEN ----------
+  function computeHash() {
+    hashLo = 0; hashHi = 0;
+    for (let sq = 0; sq < 128; sq++) {
+      if (sq & 0x88) { sq += 7; continue; }
+      if (board[sq]) xorPiece(board[sq], sq);
+    }
+    hashLo ^= zCastleLo[castle]; hashHi ^= zCastleHi[castle];
+    if (ep >= 0) { hashLo ^= zEpLo[ep & 7]; hashHi ^= zEpHi[ep & 7]; }
+    if (side === BLACK) { hashLo ^= zSideLo; hashHi ^= zSideHi; }
+  }
+
+  function loadFen(fen) {
+    board.fill(0);
+    const parts = fen.trim().split(/\s+/);
+    const rows = parts[0].split('/');
+    if (rows.length !== 8) return false;
+    const map = { p: PAWN, n: KNIGHT, b: BISHOP, r: ROOK, q: QUEEN, k: KING };
+    for (let r = 0; r < 8; r++) {
+      let f = 0;
+      for (const ch of rows[r]) {
+        if (ch >= '1' && ch <= '8') { f += +ch; continue; }
+        const t = map[ch.toLowerCase()];
+        if (!t || f > 7) return false;
+        const color = ch === ch.toLowerCase() ? BLACK : WHITE;
+        const sq = ((7 - r) << 4) | f;
+        board[sq] = t | (color << 3);
+        if (t === KING) kingSq[color] = sq;
+        f++;
+      }
+    }
+    side = parts[1] === 'b' ? BLACK : WHITE;
+    castle = 0;
+    const c = parts[2] || '-';
+    if (c.includes('K')) castle |= 1;
+    if (c.includes('Q')) castle |= 2;
+    if (c.includes('k')) castle |= 4;
+    if (c.includes('q')) castle |= 8;
+    ep = (parts[3] && parts[3] !== '-') ? nameSq(parts[3]) : -1;
+    halfmove = parseInt(parts[4] || '0', 10) || 0;
+    fullmove = parseInt(parts[5] || '1', 10) || 1;
+    up = 0;
+    computeHash();
+    return true;
+  }
+
+  function getFen(withCounters = true) {
+    const ch = ' PNBRQK  pnbrqk';
+    let s = '';
+    for (let r = 7; r >= 0; r--) {
+      let empty = 0;
+      for (let f = 0; f < 8; f++) {
+        const p = board[(r << 4) | f];
+        if (!p) { empty++; continue; }
+        if (empty) { s += empty; empty = 0; }
+        s += ch[p];
+      }
+      if (empty) s += empty;
+      if (r) s += '/';
+    }
+    let c = '';
+    if (castle & 1) c += 'K';
+    if (castle & 2) c += 'Q';
+    if (castle & 4) c += 'k';
+    if (castle & 8) c += 'q';
+    s += ' ' + (side ? 'b' : 'w') + ' ' + (c || '-') + ' ' + (ep >= 0 ? sqName(ep) : '-');
+    if (withCounters) s += ' ' + halfmove + ' ' + fullmove;
+    return s;
+  }
+
+  // ---------- útoky ----------
+  function isAttacked(sq, by) {
+    const byBits = by << 3;
+    let s;
+    if (by === WHITE) {
+      s = sq - 15; if (!(s & 0x88) && board[s] === PAWN) return true;
+      s = sq - 17; if (!(s & 0x88) && board[s] === PAWN) return true;
+    } else {
+      s = sq + 15; if (!(s & 0x88) && board[s] === (PAWN | 8)) return true;
+      s = sq + 17; if (!(s & 0x88) && board[s] === (PAWN | 8)) return true;
+    }
+    const kn = KNIGHT | byBits, kg = KING | byBits;
+    for (let i = 0; i < 8; i++) {
+      s = sq + KNIGHT_DIRS[i];
+      if (!(s & 0x88) && board[s] === kn) return true;
+      s = sq + KING_DIRS[i];
+      if (!(s & 0x88) && board[s] === kg) return true;
+    }
+    const bq = BISHOP | byBits, rq = ROOK | byBits, qq = QUEEN | byBits;
+    for (let i = 0; i < 4; i++) {
+      const d = BISHOP_DIRS[i];
+      s = sq + d;
+      while (!(s & 0x88)) {
+        const p = board[s];
+        if (p) { if (p === bq || p === qq) return true; break; }
+        s += d;
+      }
+      const d2 = ROOK_DIRS[i];
+      s = sq + d2;
+      while (!(s & 0x88)) {
+        const p = board[s];
+        if (p) { if (p === rq || p === qq) return true; break; }
+        s += d2;
+      }
+    }
+    return false;
+  }
+
+  function inCheck() { return isAttacked(kingSq[side], side ^ 1); }
+
+  // ---------- generátor tahů ----------
+  function genMoves(out, n, capsOnly) {
+    const us = side, them = side ^ 1;
+    const myBits = us << 3;
+    for (let from = 0; from < 128; from++) {
+      if (from & 0x88) { from += 7; continue; }
+      const p = board[from];
+      if (!p || (p >> 3) !== us) continue;
+      const t = p & 7;
+      if (t === PAWN) {
+        const dir = us === WHITE ? 16 : -16;
+        const startRank = us === WHITE ? 1 : 6;
+        const lastRank = us === WHITE ? 7 : 0;
+        const to = from + dir;
+        if (!(to & 0x88) && !board[to]) {
+          if ((to >> 4) === lastRank) {
+            out[n++] = mkMove(from, to, QUEEN, 0);
+            if (!capsOnly) {
+              out[n++] = mkMove(from, to, ROOK, 0);
+              out[n++] = mkMove(from, to, BISHOP, 0);
+              out[n++] = mkMove(from, to, KNIGHT, 0);
+            }
+          } else if (!capsOnly) {
+            out[n++] = mkMove(from, to, 0, 0);
+            if ((from >> 4) === startRank && !board[to + dir]) out[n++] = mkMove(from, to + dir, 0, FLAG_DOUBLE);
+          }
+        }
+        for (let k = -1; k <= 1; k += 2) {
+          const c = from + dir + k;
+          if (c & 0x88) continue;
+          const q = board[c];
+          if (q && (q >> 3) === them) {
+            if ((c >> 4) === lastRank) {
+              out[n++] = mkMove(from, c, QUEEN, 0);
+              out[n++] = mkMove(from, c, ROOK, 0);
+              out[n++] = mkMove(from, c, BISHOP, 0);
+              out[n++] = mkMove(from, c, KNIGHT, 0);
+            } else out[n++] = mkMove(from, c, 0, 0);
+          } else if (c === ep) {
+            out[n++] = mkMove(from, c, 0, FLAG_EP);
+          }
+        }
+        continue;
+      }
+      if (t === KNIGHT || t === KING) {
+        const dirs = t === KNIGHT ? KNIGHT_DIRS : KING_DIRS;
+        for (let i = 0; i < 8; i++) {
+          const to = from + dirs[i];
+          if (to & 0x88) continue;
+          const q = board[to];
+          if (q) { if ((q >> 3) === them) out[n++] = mkMove(from, to, 0, 0); }
+          else if (!capsOnly) out[n++] = mkMove(from, to, 0, 0);
+        }
+        continue;
+      }
+      // jezdci výše; střelci, věže, dámy
+      if (t === BISHOP || t === QUEEN) {
+        for (let i = 0; i < 4; i++) {
+          const d = BISHOP_DIRS[i];
+          let to = from + d;
+          while (!(to & 0x88)) {
+            const q = board[to];
+            if (q) { if ((q >> 3) === them) out[n++] = mkMove(from, to, 0, 0); break; }
+            if (!capsOnly) out[n++] = mkMove(from, to, 0, 0);
+            to += d;
+          }
+        }
+      }
+      if (t === ROOK || t === QUEEN) {
+        for (let i = 0; i < 4; i++) {
+          const d = ROOK_DIRS[i];
+          let to = from + d;
+          while (!(to & 0x88)) {
+            const q = board[to];
+            if (q) { if ((q >> 3) === them) out[n++] = mkMove(from, to, 0, 0); break; }
+            if (!capsOnly) out[n++] = mkMove(from, to, 0, 0);
+            to += d;
+          }
+        }
+      }
+    }
+    // rošády
+    if (!capsOnly) {
+      if (us === WHITE) {
+        if ((castle & 1) && !board[5] && !board[6] && board[7] === ROOK &&
+            !isAttacked(4, BLACK) && !isAttacked(5, BLACK) && !isAttacked(6, BLACK)) out[n++] = mkMove(4, 6, 0, FLAG_CASTLE);
+        if ((castle & 2) && !board[3] && !board[2] && !board[1] && board[0] === ROOK &&
+            !isAttacked(4, BLACK) && !isAttacked(3, BLACK) && !isAttacked(2, BLACK)) out[n++] = mkMove(4, 2, 0, FLAG_CASTLE);
+      } else {
+        if ((castle & 4) && !board[117] && !board[118] && board[119] === (ROOK | 8) &&
+            !isAttacked(116, WHITE) && !isAttacked(117, WHITE) && !isAttacked(118, WHITE)) out[n++] = mkMove(116, 118, 0, FLAG_CASTLE);
+        if ((castle & 8) && !board[115] && !board[114] && !board[113] && board[112] === (ROOK | 8) &&
+            !isAttacked(116, WHITE) && !isAttacked(115, WHITE) && !isAttacked(114, WHITE)) out[n++] = mkMove(116, 114, 0, FLAG_CASTLE);
+      }
+    }
+    void myBits;
+    return n;
+  }
+
+  // ---------- provedení / vrácení tahu ----------
+  function makeMove(m) {
+    const from = m & 127, to = (m >> 7) & 127, promo = (m >> 14) & 7, flag = m >> 17;
+    const p = board[from];
+    let cap = board[to];
+    uMove[up] = m; uCastle[up] = castle; uEp[up] = ep; uHalf[up] = halfmove;
+    uHashLo[up] = hashLo; uHashHi[up] = hashHi;
+
+    if (ep >= 0) { hashLo ^= zEpLo[ep & 7]; hashHi ^= zEpHi[ep & 7]; }
+    hashLo ^= zCastleLo[castle]; hashHi ^= zCastleHi[castle];
+
+    xorPiece(p, from);
+    board[from] = 0;
+    if (flag & FLAG_EP) {
+      const capSq = to + (side === WHITE ? -16 : 16);
+      cap = board[capSq];
+      xorPiece(cap, capSq);
+      board[capSq] = 0;
+    } else if (cap) {
+      xorPiece(cap, to);
+    }
+    uCap[up] = cap;
+    const np = promo ? (promo | (side << 3)) : p;
+    board[to] = np;
+    xorPiece(np, to);
+
+    if ((p & 7) === KING) {
+      kingSq[side] = to;
+      if (flag & FLAG_CASTLE) {
+        let rf, rt;
+        if (to === from + 2) { rf = from + 3; rt = from + 1; } else { rf = from - 4; rt = from - 1; }
+        const r = board[rf];
+        board[rf] = 0; xorPiece(r, rf);
+        board[rt] = r; xorPiece(r, rt);
+      }
+    }
+    castle &= castleMask[from] & castleMask[to];
+    hashLo ^= zCastleLo[castle]; hashHi ^= zCastleHi[castle];
+    ep = -1;
+    if (flag & FLAG_DOUBLE) {
+      ep = (from + to) >> 1;
+      hashLo ^= zEpLo[ep & 7]; hashHi ^= zEpHi[ep & 7];
+    }
+    halfmove = ((p & 7) === PAWN || cap) ? 0 : halfmove + 1;
+    if (side === BLACK) fullmove++;
+    side ^= 1;
+    hashLo ^= zSideLo; hashHi ^= zSideHi;
+    up++;
+    if (isAttacked(kingSq[side ^ 1], side)) { unmakeMove(); return false; }
+    return true;
+  }
+
+  function unmakeMove() {
+    up--;
+    const m = uMove[up];
+    side ^= 1;
+    if (side === BLACK) fullmove--;
+    const from = m & 127, to = (m >> 7) & 127, promo = (m >> 14) & 7, flag = m >> 17;
+    let p = board[to];
+    if (promo) p = PAWN | (side << 3);
+    board[from] = p;
+    if (flag & FLAG_EP) {
+      board[to] = 0;
+      board[to + (side === WHITE ? -16 : 16)] = uCap[up];
+    } else {
+      board[to] = uCap[up];
+    }
+    if ((p & 7) === KING) {
+      kingSq[side] = from;
+      if (flag & FLAG_CASTLE) {
+        let rf, rt;
+        if (to === from + 2) { rf = from + 3; rt = from + 1; } else { rf = from - 4; rt = from - 1; }
+        board[rf] = board[rt];
+        board[rt] = 0;
+      }
+    }
+    castle = uCastle[up]; ep = uEp[up]; halfmove = uHalf[up];
+    hashLo = uHashLo[up]; hashHi = uHashHi[up];
+  }
+
+  function makeNull() {
+    uMove[up] = 0; uCastle[up] = castle; uEp[up] = ep; uHalf[up] = halfmove;
+    uHashLo[up] = hashLo; uHashHi[up] = hashHi; uCap[up] = 0;
+    if (ep >= 0) { hashLo ^= zEpLo[ep & 7]; hashHi ^= zEpHi[ep & 7]; }
+    ep = -1;
+    halfmove++;
+    side ^= 1;
+    hashLo ^= zSideLo; hashHi ^= zSideHi;
+    up++;
+  }
+
+  function unmakeNull() {
+    up--;
+    side ^= 1;
+    ep = uEp[up]; halfmove = uHalf[up];
+    hashLo = uHashLo[up]; hashHi = uHashHi[up];
+  }
+
+  // ---------- remízy ----------
+  function repetitionCount() {
+    let count = 0;
+    const stop = Math.max(0, up - halfmove);
+    for (let i = up - 2; i >= stop; i -= 2) {
+      if (uHashLo[i] === hashLo && uHashHi[i] === hashHi) count++;
+    }
+    return count;
+  }
+
+  function insufficientMaterial() {
+    let minors = 0, bishopsColor = -1, sameBishops = true, bishops = 0;
+    for (let sq = 0; sq < 128; sq++) {
+      if (sq & 0x88) { sq += 7; continue; }
+      const t = board[sq] & 7;
+      if (!t || t === KING) continue;
+      if (t === PAWN || t === ROOK || t === QUEEN) return false;
+      minors++;
+      if (t === BISHOP) {
+        bishops++;
+        const c = ((sq >> 4) + (sq & 7)) & 1;
+        if (bishopsColor < 0) bishopsColor = c; else if (c !== bishopsColor) sameBishops = false;
+      }
+    }
+    if (minors <= 1) return true;
+    if (bishops === minors && sameBishops) return true; // jen střelci na polích jedné barvy
+    return false;
+  }
+
+  // ---------- hodnocení pozice ----------
+  const MAT_MG = [0, 100, 320, 330, 500, 950, 0];
+  const MAT_EG = [0, 120, 300, 320, 540, 1000, 0];
+  const PHASE_W = [0, 0, 1, 1, 2, 4, 0];
+
+  // tabulky jsou zapsané "jak je vidí bílý" – 8. řada nahoře
+  const T = {
+    pawnMg: [
+      0, 0, 0, 0, 0, 0, 0, 0,
+      50, 50, 50, 50, 50, 50, 50, 50,
+      10, 15, 20, 30, 30, 20, 15, 10,
+      5, 8, 12, 25, 25, 12, 8, 5,
+      0, 0, 5, 20, 20, 5, 0, 0,
+      5, -2, -5, 5, 5, -5, -2, 5,
+      5, 10, 10, -20, -20, 10, 10, 5,
+      0, 0, 0, 0, 0, 0, 0, 0],
+    pawnEg: [
+      0, 0, 0, 0, 0, 0, 0, 0,
+      40, 40, 40, 40, 40, 40, 40, 40,
+      25, 25, 25, 25, 25, 25, 25, 25,
+      12, 12, 12, 12, 12, 12, 12, 12,
+      5, 5, 5, 5, 5, 5, 5, 5,
+      0, 0, 0, 0, 0, 0, 0, 0,
+      0, 0, 0, 0, 0, 0, 0, 0,
+      0, 0, 0, 0, 0, 0, 0, 0],
+    knight: [
+      -50, -40, -30, -30, -30, -30, -40, -50,
+      -40, -20, 0, 5, 5, 0, -20, -40,
+      -30, 5, 15, 20, 20, 15, 5, -30,
+      -30, 5, 20, 25, 25, 20, 5, -30,
+      -30, 0, 15, 25, 25, 15, 0, -30,
+      -30, 5, 15, 15, 15, 15, 5, -30,
+      -40, -20, 0, 5, 5, 0, -20, -40,
+      -50, -40, -30, -30, -30, -30, -40, -50],
+    bishop: [
+      -20, -10, -10, -10, -10, -10, -10, -20,
+      -10, 0, 0, 0, 0, 0, 0, -10,
+      -10, 0, 5, 10, 10, 5, 0, -10,
+      -10, 5, 5, 10, 10, 5, 5, -10,
+      -10, 0, 10, 10, 10, 10, 0, -10,
+      -10, 10, 10, 10, 10, 10, 10, -10,
+      -10, 5, 0, 0, 0, 0, 5, -10,
+      -20, -10, -10, -10, -10, -10, -10, -20],
+    rook: [
+      0, 0, 0, 0, 0, 0, 0, 0,
+      5, 10, 10, 10, 10, 10, 10, 5,
+      -5, 0, 0, 0, 0, 0, 0, -5,
+      -5, 0, 0, 0, 0, 0, 0, -5,
+      -5, 0, 0, 0, 0, 0, 0, -5,
+      -5, 0, 0, 0, 0, 0, 0, -5,
+      -5, 0, 0, 0, 0, 0, 0, -5,
+      0, 0, 3, 6, 6, 3, 0, 0],
+    queen: [
+      -20, -10, -10, -5, -5, -10, -10, -20,
+      -10, 0, 0, 0, 0, 0, 0, -10,
+      -10, 0, 5, 5, 5, 5, 0, -10,
+      -5, 0, 5, 5, 5, 5, 0, -5,
+      0, 0, 5, 5, 5, 5, 0, -5,
+      -10, 5, 5, 5, 5, 5, 0, -10,
+      -10, 0, 5, 0, 0, 0, 0, -10,
+      -20, -10, -10, -5, -5, -10, -10, -20],
+    kingMg: [
+      -30, -40, -40, -50, -50, -40, -40, -30,
+      -30, -40, -40, -50, -50, -40, -40, -30,
+      -30, -40, -40, -50, -50, -40, -40, -30,
+      -30, -40, -40, -50, -50, -40, -40, -30,
+      -20, -30, -30, -40, -40, -30, -30, -20,
+      -10, -20, -20, -20, -20, -20, -20, -10,
+      20, 20, 0, 0, 0, 0, 20, 20,
+      20, 30, 10, 0, 0, 10, 30, 20],
+    kingEg: [
+      -50, -40, -30, -20, -20, -30, -40, -50,
+      -30, -20, -10, 0, 0, -10, -20, -30,
+      -30, -10, 20, 30, 30, 20, -10, -30,
+      -30, -10, 30, 40, 40, 30, -10, -30,
+      -30, -10, 30, 40, 40, 30, -10, -30,
+      -30, -10, 20, 30, 30, 20, -10, -30,
+      -30, -30, 0, 0, 0, 0, -30, -30,
+      -50, -30, -30, -30, -30, -30, -30, -50]
+  };
+  // PST[barva][typ] pro mg/eg, indexované polem 0x88; materiál je už započtený
+  const PST_MG = [[], []], PST_EG = [[], []];
+  function buildPst() {
+    const src = {
+      [PAWN]: [T.pawnMg, T.pawnEg], [KNIGHT]: [T.knight, T.knight.map(v => (v * 0.7) | 0)],
+      [BISHOP]: [T.bishop, T.bishop.map(v => (v * 0.7) | 0)], [ROOK]: [T.rook, T.rook.map(v => (v * 0.3) | 0)],
+      [QUEEN]: [T.queen, T.queen.map(v => (v * 0.6) | 0)], [KING]: [T.kingMg, T.kingEg]
+    };
+    for (let c = 0; c < 2; c++) {
+      for (let t = 1; t <= 6; t++) {
+        const mg = new Int16Array(128), eg = new Int16Array(128);
+        for (let sq = 0; sq < 128; sq++) {
+          if (sq & 0x88) continue;
+          const r = sq >> 4, f = sq & 7;
+          const vr = c === WHITE ? 7 - r : r; // řádek ve vizuální tabulce
+          mg[sq] = src[t][0][vr * 8 + f] + MAT_MG[t];
+          eg[sq] = src[t][1][vr * 8 + f] + MAT_EG[t];
+        }
+        PST_MG[c][t] = mg; PST_EG[c][t] = eg;
+      }
+    }
+  }
+  buildPst();
+
+  const PASSED_MG = [0, 5, 10, 15, 25, 40, 60, 0];
+  const PASSED_EG = [0, 10, 15, 25, 45, 70, 110, 0];
+  const MOB_MG = [0, 0, 4, 4, 2, 1, 0];
+  const MOB_EG = [0, 0, 4, 5, 4, 2, 0];
+
+  const pawnFiles = [new Int8Array(10), new Int8Array(10)];   // počty pěšců na sloupcích (index f+1)
+  const pawnMinRank = [new Int8Array(10), new Int8Array(10)]; // nejzadnější pěšec (z pohledu bílého řádek)
+  const pawnMaxRank = [new Int8Array(10), new Int8Array(10)];
+
+  function evaluate() {
+    let mg0 = 0, mg1 = 0, eg0 = 0, eg1 = 0, phase = 0;
+    const nonPawn = [0, 0], bishops = [0, 0], queens = [0, 0];
+    let pawnsCount0 = 0, pawnsCount1 = 0;
+    for (let c = 0; c < 2; c++) {
+      pawnFiles[c].fill(0); pawnMinRank[c].fill(8); pawnMaxRank[c].fill(-1);
+    }
+    // 1. průchod: materiál + PST + struktura pěšců
+    for (let sq = 0; sq < 128; sq++) {
+      if (sq & 0x88) { sq += 7; continue; }
+      const p = board[sq];
+      if (!p) continue;
+      const c = p >> 3, t = p & 7;
+      if (c === WHITE) { mg0 += PST_MG[0][t][sq]; eg0 += PST_EG[0][t][sq]; }
+      else { mg1 += PST_MG[1][t][sq]; eg1 += PST_EG[1][t][sq]; }
+      phase += PHASE_W[t];
+      if (t === PAWN) {
+        const f = (sq & 7) + 1, r = sq >> 4;
+        pawnFiles[c][f]++;
+        if (r < pawnMinRank[c][f]) pawnMinRank[c][f] = r;
+        if (r > pawnMaxRank[c][f]) pawnMaxRank[c][f] = r;
+        if (c === WHITE) pawnsCount0++; else pawnsCount1++;
+      } else if (t !== KING) {
+        nonPawn[c] += MAT_MG[t];
+        if (t === BISHOP) bishops[c]++;
+        if (t === QUEEN) queens[c]++;
+      }
+    }
+    // 2. průchod: pěšci, pohyblivost, věže na otevřených sloupcích
+    for (let sq = 0; sq < 128; sq++) {
+      if (sq & 0x88) { sq += 7; continue; }
+      const p = board[sq];
+      if (!p) continue;
+      const c = p >> 3, t = p & 7, them = c ^ 1;
+      let mg = 0, eg = 0;
+      if (t === PAWN) {
+        const f = (sq & 7) + 1, r = sq >> 4;
+        if (!pawnFiles[c][f - 1] && !pawnFiles[c][f + 1]) { mg -= 12; eg -= 18; }
+        // pasák
+        let passed;
+        if (c === WHITE) {
+          passed = pawnMaxRank[1][f - 1] <= r && pawnMaxRank[1][f] <= r && pawnMaxRank[1][f + 1] <= r;
+          if (passed && pawnMaxRank[0][f] > r) passed = false; // za vlastním pěšcem
+          if (passed) { mg += PASSED_MG[r]; eg += PASSED_EG[r]; }
+        } else {
+          passed = (pawnMinRank[0][f - 1] >= r) && (pawnMinRank[0][f] >= r) && (pawnMinRank[0][f + 1] >= r);
+          if (passed && pawnMinRank[1][f] < r) passed = false;
+          if (passed) { mg += PASSED_MG[7 - r]; eg += PASSED_EG[7 - r]; }
+        }
+      } else if (t !== KING) {
+        // pohyblivost
+        let mob = 0;
+        if (t === KNIGHT) {
+          for (let i = 0; i < 8; i++) {
+            const to = sq + KNIGHT_DIRS[i];
+            if (to & 0x88) continue;
+            const q = board[to];
+            if (!q || (q >> 3) === them) mob++;
+          }
+          mob -= 4;
+        } else {
+          if (t === BISHOP || t === QUEEN) {
+            for (let i = 0; i < 4; i++) {
+              const d = BISHOP_DIRS[i];
+              let to = sq + d;
+              while (!(to & 0x88)) { const q = board[to]; if (q) { if ((q >> 3) === them) mob++; break; } mob++; to += d; }
+            }
+          }
+          if (t === ROOK || t === QUEEN) {
+            for (let i = 0; i < 4; i++) {
+              const d = ROOK_DIRS[i];
+              let to = sq + d;
+              while (!(to & 0x88)) { const q = board[to]; if (q) { if ((q >> 3) === them) mob++; break; } mob++; to += d; }
+            }
+          }
+          mob -= t === BISHOP ? 6 : (t === ROOK ? 6 : 12);
+        }
+        mg += MOB_MG[t] * mob; eg += MOB_EG[t] * mob;
+        if (t === ROOK) {
+          const f = (sq & 7) + 1;
+          if (!pawnFiles[c][f]) {
+            if (!pawnFiles[them][f]) { mg += 25; eg += 10; } else { mg += 12; eg += 6; }
+          }
+          // věž na 7. řadě
+          const rel = c === WHITE ? (sq >> 4) : 7 - (sq >> 4);
+          if (rel === 6) { mg += 15; eg += 20; }
+        }
+      }
+      if (c === WHITE) { mg0 += mg; eg0 += eg; } else { mg1 += mg; eg1 += eg; }
+    }
+    // zdvojení pěšci
+    for (let f = 1; f <= 8; f++) {
+      if (pawnFiles[0][f] > 1) { mg0 -= 10 * (pawnFiles[0][f] - 1); eg0 -= 20 * (pawnFiles[0][f] - 1); }
+      if (pawnFiles[1][f] > 1) { mg1 -= 10 * (pawnFiles[1][f] - 1); eg1 -= 20 * (pawnFiles[1][f] - 1); }
+    }
+    // dvojice střelců
+    if (bishops[0] >= 2) { mg0 += 30; eg0 += 50; }
+    if (bishops[1] >= 2) { mg1 += 30; eg1 += 50; }
+    // bezpečí krále (jen ve střední hře)
+    for (let c = 0; c < 2; c++) {
+      const k = kingSq[c];
+      const kr = k >> 4, kf = k & 7;
+      const rel = c === WHITE ? kr : 7 - kr;
+      let shield = 0;
+      if (rel <= 1) {
+        const dir = c === WHITE ? 16 : -16;
+        for (let f = Math.max(0, kf - 1); f <= Math.min(7, kf + 1); f++) {
+          const s1 = k + dir + (f - kf), s2 = s1 + dir;
+          if (board[s1] === (PAWN | (c << 3))) shield += 12;
+          else if (!(s2 & 0x88) && board[s2] === (PAWN | (c << 3))) shield += 6;
+          else {
+            shield -= 15;
+            if (!pawnFiles[c ^ 1][f + 1]) shield -= 10;
+          }
+        }
+      } else {
+        shield = -25; // král vylezl ze své řady
+      }
+      const scale = queens[c ^ 1] ? 1 : 0.4;
+      if (c === WHITE) mg0 += (shield * scale) | 0; else mg1 += (shield * scale) | 0;
+    }
+
+    if (phase > 24) phase = 24;
+    let score = (((mg0 - mg1) * phase + (eg0 - eg1) * (24 - phase)) / 24) | 0;
+
+    // dotlačení krále soupeře k okraji v koncovce bez pěšců
+    const strong = score > 0 ? WHITE : BLACK;
+    const weakPawns = strong === WHITE ? pawnsCount1 : pawnsCount0;
+    const strongPawns = strong === WHITE ? pawnsCount0 : pawnsCount1;
+    if (phase <= 8 && weakPawns === 0 && Math.abs(score) > 300) {
+      const wk = kingSq[strong ^ 1], sk = kingSq[strong];
+      const wr = wk >> 4, wf = wk & 7;
+      const centerDist = Math.max(3 - wr, wr - 4) + Math.max(3 - wf, wf - 4);
+      const kingDist = Math.abs(wr - (sk >> 4)) + Math.abs(wf - (sk & 7));
+      const bonus = 10 * centerDist + 4 * (14 - kingDist);
+      score += strong === WHITE ? bonus : -bonus;
+    }
+    // remízové koncovky bez pěšců (např. věž proti střelci)
+    if (strongPawns === 0 && nonPawn[strong] - nonPawn[strong ^ 1] <= 350) score = (score / 6) | 0;
+
+    score += side === WHITE ? 10 : -10; // tempo
+    return side === WHITE ? score : -score;
+  }
+
+  // ---------- transpoziční tabulka ----------
+  let TT_BITS = 19, TT_SIZE = 0, TT_MASK = 0;
+  let ttKey, ttMove, ttScore, ttDepth, ttFlag;
+  function ttInit(bits) {
+    TT_BITS = bits || TT_BITS;
+    TT_SIZE = 1 << TT_BITS; TT_MASK = TT_SIZE - 1;
+    ttKey = new Int32Array(TT_SIZE); ttMove = new Int32Array(TT_SIZE);
+    ttScore = new Int16Array(TT_SIZE); ttDepth = new Int8Array(TT_SIZE); ttFlag = new Uint8Array(TT_SIZE);
+  }
+  function ttClear() { if (ttKey) { ttKey.fill(0); ttMove.fill(0); ttDepth.fill(0); ttFlag.fill(0); } }
+  const TT_EXACT = 1, TT_LOWER = 2, TT_UPPER = 3;
+
+  // ---------- prohledávání ----------
+  const INF = 32000, MATE = 31000, MATE_BOUND = 30000;
+  const MAXSP = 96;
+  const moveBuf = new Int32Array(MAXSP * 256);
+  const scoreBuf = new Int32Array(MAXSP * 256);
+  const killers = new Int32Array(MAXSP * 2);
+  const history = new Int32Array(16 * 128);
+  let nodes = 0, stopSearch = false, deadline = 0, rootBest = 0, rootScore = 0;
+  let nodeLimit = 0;
+  const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
+
+  const VICTIM = [0, 1, 3, 3, 5, 9, 0];
+
+  function checkTime() {
+    if ((deadline && now() >= deadline) || (nodeLimit && nodes >= nodeLimit)) stopSearch = true;
+  }
+
+  function hasNonPawn(c) {
+    for (let sq = 0; sq < 128; sq++) {
+      if (sq & 0x88) { sq += 7; continue; }
+      const p = board[sq];
+      if (p && (p >> 3) === c) { const t = p & 7; if (t !== PAWN && t !== KING) return true; }
+    }
+    return false;
+  }
+
+  function scoreMoves(start, end, ttm, ply) {
+    const k1 = killers[ply * 2], k2 = killers[ply * 2 + 1];
+    for (let i = start; i < end; i++) {
+      const m = moveBuf[i];
+      if (m === ttm) { scoreBuf[i] = 2000000; continue; }
+      const to = (m >> 7) & 127, from = m & 127;
+      const victim = board[to] & 7;
+      const promo = (m >> 14) & 7;
+      if (victim || ((m >> 17) & FLAG_EP)) {
+        scoreBuf[i] = 1000000 + (victim ? VICTIM[victim] : 1) * 100 - (board[from] & 7) + (promo === QUEEN ? 5000 : 0);
+      } else if (promo) {
+        scoreBuf[i] = promo === QUEEN ? 950000 : -100000;
+      } else if (m === k1) scoreBuf[i] = 900000;
+      else if (m === k2) scoreBuf[i] = 800000;
+      else scoreBuf[i] = history[(board[from] << 7) | to];
+    }
+  }
+
+  function pickNext(i, end) {
+    let best = i, bs = scoreBuf[i];
+    for (let j = i + 1; j < end; j++) if (scoreBuf[j] > bs) { bs = scoreBuf[j]; best = j; }
+    if (best !== i) {
+      const tm = moveBuf[i]; moveBuf[i] = moveBuf[best]; moveBuf[best] = tm;
+      const ts = scoreBuf[i]; scoreBuf[i] = scoreBuf[best]; scoreBuf[best] = ts;
+    }
+    return moveBuf[i];
+  }
+
+  function quiesce(alpha, beta, ply) {
+    nodes++;
+    if ((nodes & 2047) === 0) checkTime();
+    if (stopSearch) return 0;
+    const stand = evaluate();
+    if (ply >= MAXSP - 1) return stand;
+    if (stand >= beta) return stand;
+    if (stand > alpha) alpha = stand;
+    const start = ply * 256;
+    const end = genMoves(moveBuf, start, true);
+    scoreMoves(start, end, 0, ply);
+    for (let i = start; i < end; i++) {
+      const m = pickNext(i, end);
+      const victim = board[(m >> 7) & 127] & 7;
+      const promo = (m >> 14) & 7;
+      if (!promo && stand + MAT_EG[victim || PAWN] + 200 < alpha) continue; // delta pruning
+      if (!makeMove(m)) continue;
+      const score = -quiesce(-beta, -alpha, ply + 1);
+      unmakeMove();
+      if (stopSearch) return 0;
+      if (score > alpha) {
+        alpha = score;
+        if (score >= beta) return score;
+      }
+    }
+    return alpha;
+  }
+
+  function negamax(depth, alpha, beta, ply, doNull) {
+    const pvNode = beta - alpha > 1;
+    if (ply > 0) {
+      if ((nodes & 2047) === 0) checkTime();
+      if (stopSearch) return 0;
+      if (halfmove >= 100 || repetitionCount() > 0 || insufficientMaterial()) return 0;
+      // vzdálenost matu
+      if (alpha < -MATE + ply) alpha = -MATE + ply;
+      if (beta > MATE - ply - 1) beta = MATE - ply - 1;
+      if (alpha >= beta) return alpha;
+      if (ply >= MAXSP - 2) return evaluate();
+    }
+    const check = isAttacked(kingSq[side], side ^ 1);
+    if (check) depth++;
+    if (depth <= 0) return quiesce(alpha, beta, ply);
+    nodes++;
+
+    // transpoziční tabulka
+    const idx = hashLo & TT_MASK;
+    let ttm = 0;
+    if (ttKey[idx] === hashHi) {
+      ttm = ttMove[idx];
+      if (ply > 0 && !pvNode && ttDepth[idx] >= depth) {
+        let s = ttScore[idx];
+        if (s > MATE_BOUND) s -= ply; else if (s < -MATE_BOUND) s += ply;
+        const fl = ttFlag[idx];
+        if (fl === TT_EXACT) return s;
+        if (fl === TT_LOWER && s >= beta) return s;
+        if (fl === TT_UPPER && s <= alpha) return s;
+      }
+    }
+
+    let staticEval = 0;
+    if (!check) {
+      staticEval = evaluate();
+      if (!pvNode) {
+        // reverzní futility
+        if (depth <= 3 && staticEval - 110 * depth >= beta && Math.abs(beta) < MATE_BOUND) return staticEval - 110 * depth;
+        // nulový tah
+        if (doNull && depth >= 3 && staticEval >= beta && hasNonPawn(side)) {
+          const R = depth > 6 ? 3 : 2;
+          makeNull();
+          const s = -negamax(depth - 1 - R, -beta, -beta + 1, ply + 1, false);
+          unmakeNull();
+          if (stopSearch) return 0;
+          if (s >= beta) return s >= MATE_BOUND ? beta : s;
+        }
+      }
+    }
+
+    const start = ply * 256;
+    const end = genMoves(moveBuf, start, false);
+    scoreMoves(start, end, ttm, ply);
+    const origAlpha = alpha;
+    let best = -INF, bestMove = 0, legal = 0;
+    const futile = !check && !pvNode && depth <= 2 && staticEval + 120 + 120 * depth <= alpha;
+
+    for (let i = start; i < end; i++) {
+      const m = pickNext(i, end);
+      const isCap = board[(m >> 7) & 127] !== 0 || ((m >> 17) & FLAG_EP);
+      const promo = (m >> 14) & 7;
+      const quiet = !isCap && !promo;
+      if (!makeMove(m)) continue;
+      legal++;
+      const givesCheck = isAttacked(kingSq[side], side ^ 1);
+      if (futile && quiet && !givesCheck && legal > 1) { unmakeMove(); continue; }
+      let score;
+      if (legal === 1) {
+        score = -negamax(depth - 1, -beta, -alpha, ply + 1, true);
+      } else {
+        let R = 0;
+        if (depth >= 3 && quiet && !check && !givesCheck && legal > 3 &&
+            m !== killers[ply * 2] && m !== killers[ply * 2 + 1]) {
+          R = legal > 10 ? 2 : 1;
+          if (pvNode && R > 1) R = 1;
+        }
+        score = -negamax(depth - 1 - R, -alpha - 1, -alpha, ply + 1, true);
+        if (score > alpha && R) score = -negamax(depth - 1, -alpha - 1, -alpha, ply + 1, true);
+        if (score > alpha && score < beta) score = -negamax(depth - 1, -beta, -alpha, ply + 1, true);
+      }
+      unmakeMove();
+      if (stopSearch) return 0;
+      if (score > best) {
+        best = score; bestMove = m;
+        if (score > alpha) {
+          alpha = score;
+          if (ply === 0) { rootBest = m; rootScore = score; }
+          if (score >= beta) {
+            if (quiet) {
+              if (killers[ply * 2] !== m) { killers[ply * 2 + 1] = killers[ply * 2]; killers[ply * 2] = m; }
+              const hi = (board[m & 127] << 7) | ((m >> 7) & 127);
+              history[hi] += depth * depth;
+              if (history[hi] > 700000) for (let h = 0; h < history.length; h++) history[h] >>= 1;
+            }
+            break;
+          }
+        }
+      }
+    }
+    if (!legal) return check ? -MATE + ply : 0;
+
+    // uložení do TT
+    let ts = best;
+    if (ts > MATE_BOUND) ts += ply; else if (ts < -MATE_BOUND) ts -= ply;
+    if (ttDepth[idx] <= depth || ttKey[idx] !== hashHi) {
+      ttKey[idx] = hashHi; ttMove[idx] = bestMove; ttScore[idx] = ts; ttDepth[idx] = depth;
+      ttFlag[idx] = best >= beta ? TT_LOWER : (best > origAlpha ? TT_EXACT : TT_UPPER);
+    }
+    return best;
+  }
+
+  // hlavní varianta z TT
+  function getPv(maxLen) {
+    const pv = [];
+    let n = 0;
+    while (n < maxLen) {
+      const idx = hashLo & TT_MASK;
+      if (ttKey[idx] !== hashHi || !ttMove[idx]) break;
+      const m = ttMove[idx];
+      if (!isLegal(m)) break;
+      makeMove(m); n++;
+      pv.push(m);
+      if (repetitionCount() > 0) break;
+    }
+    while (n--) unmakeMove();
+    return pv;
+  }
+
+  // ---------- veřejné funkce pro pravidla ----------
+  const tmpMoves = new Int32Array(256);
+  function legalMoves() {
+    const n = genMoves(tmpMoves, 0, false);
+    const res = [];
+    for (let i = 0; i < n; i++) {
+      const m = tmpMoves[i];
+      if (makeMove(m)) { unmakeMove(); res.push(m); }
+    }
+    return res;
+  }
+  function isLegal(m) { return legalMoves().indexOf(m) >= 0; }
+
+  function moveToUci(m) {
+    const promo = (m >> 14) & 7;
+    return sqName(m & 127) + sqName((m >> 7) & 127) + (promo ? ' pnbrqk'[promo] : '');
+  }
+  function moveFromUci(s) {
+    if (!s || s.length < 4) return 0;
+    const from = nameSq(s.slice(0, 2)), to = nameSq(s.slice(2, 4));
+    const promo = s.length > 4 ? ' pnbrqk'.indexOf(s[4]) : 0;
+    for (const m of legalMoves()) {
+      if ((m & 127) === from && ((m >> 7) & 127) === to && ((m >> 14) & 7) === promo) return m;
+    }
+    return 0;
+  }
+
+  // SAN – mezinárodní (K Q R B N) nebo česká (K D V S J) notace
+  function san(m, czech) {
+    const L = czech ? ' PJSVDK' : ' PNBRQK';
+    const from = m & 127, to = (m >> 7) & 127, promo = (m >> 14) & 7, flag = m >> 17;
+    const p = board[from] & 7;
+    let s;
+    if (flag & FLAG_CASTLE) {
+      s = (to & 7) === 6 ? 'O-O' : 'O-O-O';
+    } else {
+      const cap = board[to] || (flag & FLAG_EP);
+      if (p === PAWN) {
+        s = cap ? 'abcdefgh'[from & 7] + 'x' + sqName(to) : sqName(to);
+        if (promo) s += (czech ? '' : '=') + L[promo];
+      } else {
+        s = L[p];
+        // rozlišení stejných figur
+        const others = legalMoves().filter(o => o !== m && ((o >> 7) & 127) === to && (board[o & 127] & 7) === p);
+        if (others.length) {
+          const sameFile = others.some(o => ((o & 127) & 7) === (from & 7));
+          const sameRank = others.some(o => ((o & 127) >> 4) === (from >> 4));
+          if (!sameFile) s += 'abcdefgh'[from & 7];
+          else if (!sameRank) s += (from >> 4) + 1;
+          else s += sqName(from);
+        }
+        s += (cap ? 'x' : '') + sqName(to);
+      }
+    }
+    if (makeMove(m)) {
+      if (inCheck()) s += legalMoves().length ? '+' : '#';
+      unmakeMove();
+    }
+    return s;
+  }
+
+  function gameResult() {
+    const moves = legalMoves();
+    if (!moves.length) {
+      if (inCheck()) return { result: side === WHITE ? '0-1' : '1-0', reason: 'mate' };
+      return { result: '1/2-1/2', reason: 'stalemate' };
+    }
+    if (insufficientMaterial()) return { result: '1/2-1/2', reason: 'material' };
+    if (repetitionCount() >= 2) return { result: '1/2-1/2', reason: 'repetition' };
+    if (halfmove >= 100) return { result: '1/2-1/2', reason: 'fifty' };
+    return null;
+  }
+
+  // ---------- knihovna zahájení ----------
+  const BOOK_LINES = [
+    'e2e4 e7e5 g1f3 b8c6 f1b5 a7a6 b5a4 g8f6 e1g1 f8e7 f1e1 b7b5 a4b3 d7d6 c2c3 e8g8',
+    'e2e4 e7e5 g1f3 b8c6 f1b5 g8f6 e1g1 f6e4 d2d4 e4d6 b5c6 d7c6 d4e5 d6f5',
+    'e2e4 e7e5 g1f3 b8c6 f1c4 f8c5 c2c3 g8f6 d2d3 d7d6 e1g1 e8g8',
+    'e2e4 e7e5 g1f3 b8c6 f1c4 g8f6 d2d3 f8e7 e1g1 e8g8 f1e1 d7d6',
+    'e2e4 e7e5 g1f3 b8c6 d2d4 e5d4 f3d4 g8f6 d4c6 b7c6 e4e5 d8e7',
+    'e2e4 e7e5 g1f3 d7d6 d2d4 e5d4 f3d4 g8f6 b1c3 f8e7',
+    'e2e4 e7e5 g1f3 g8f6 f3e5 d7d6 e5f3 f6e4 d2d4 d6d5 f1d3',
+    'e2e4 e7e5 b1c3 g8f6 g1f3 b8c6 f1b5 f8b4 e1g1 e8g8',
+    'e2e4 e7e5 f2f4 e5f4 g1f3 d7d6 d2d4 g7g5',
+    'e2e4 c7c5 g1f3 d7d6 d2d4 c5d4 f3d4 g8f6 b1c3 a7a6 c1e3 e7e5 d4b3 c8e6',
+    'e2e4 c7c5 g1f3 b8c6 d2d4 c5d4 f3d4 g8f6 b1c3 e7e5 d4b5 d7d6',
+    'e2e4 c7c5 g1f3 e7e6 d2d4 c5d4 f3d4 a7a6 f1d3 g8f6 e1g1',
+    'e2e4 c7c5 g1f3 d7d6 d2d4 c5d4 f3d4 g8f6 b1c3 g7g6 c1e3 f8g7 f2f3 e8g8',
+    'e2e4 c7c5 b1c3 b8c6 g2g3 g7g6 f1g2 f8g7 d2d3 d7d6',
+    'e2e4 c7c5 c2c3 g8f6 e4e5 f6d5 d2d4 c5d4 g1f3 b8c6',
+    'e2e4 e7e6 d2d4 d7d5 b1c3 g8f6 c1g5 f8e7 e4e5 f6d7 g5e7 d8e7',
+    'e2e4 e7e6 d2d4 d7d5 e4e5 c7c5 c2c3 b8c6 g1f3 d8b6',
+    'e2e4 e7e6 d2d4 d7d5 b1d2 g8f6 e4e5 f6d7 f1d3 c7c5',
+    'e2e4 c7c6 d2d4 d7d5 b1c3 d5e4 c3e4 c8f5 e4g3 f5g6 h2h4 h7h6',
+    'e2e4 c7c6 d2d4 d7d5 e4e5 c8f5 g1f3 e7e6 f1e2 c6c5',
+    'e2e4 d7d5 e4d5 d8d5 b1c3 d5a5 d2d4 g8f6 g1f3 c8f5',
+    'e2e4 g8f6 e4e5 f6d5 d2d4 d7d6 g1f3 c8g4 f1e2 e7e6',
+    'e2e4 d7d6 d2d4 g8f6 b1c3 g7g6 g1f3 f8g7 f1e2 e8g8',
+    'd2d4 d7d5 c2c4 e7e6 b1c3 g8f6 c1g5 f8e7 e2e3 e8g8 g1f3 h7h6 g5h4 b7b6',
+    'd2d4 d7d5 c2c4 c7c6 g1f3 g8f6 b1c3 d5c4 a2a4 c8f5 e2e3 e7e6',
+    'd2d4 d7d5 c2c4 d5c4 g1f3 g8f6 e2e3 e7e6 f1c4 c7c5 e1g1 a7a6',
+    'd2d4 g8f6 c2c4 e7e6 b1c3 f8b4 e2e3 e8g8 f1d3 d7d5 g1f3 c7c5',
+    'd2d4 g8f6 c2c4 g7g6 b1c3 f8g7 e2e4 d7d6 g1f3 e8g8 f1e2 e7e5 e1g1 b8c6',
+    'd2d4 g8f6 c2c4 e7e6 g1f3 b7b6 g2g3 c8b7 f1g2 f8e7 e1g1 e8g8',
+    'd2d4 g8f6 c2c4 g7g6 b1c3 d7d5 c4d5 f6d5 e2e4 d5c3 b2c3 f8g7 g1f3 c7c5',
+    'd2d4 g8f6 c2c4 c7c5 d4d5 e7e6 b1c3 e6d5 c4d5 d7d6 e2e4 g7g6',
+    'd2d4 f7f5 g2g3 g8f6 f1g2 e7e6 g1f3 f8e7 e1g1 e8g8 c2c4 d7d6',
+    'd2d4 d7d5 g1f3 g8f6 c1f4 e7e6 e2e3 c7c5 c2c3 b8c6 b1d2 f8d6',
+    'c2c4 e7e5 b1c3 g8f6 g1f3 b8c6 g2g3 d7d5 c4d5 f6d5 f1g2 d5b6',
+    'c2c4 g8f6 b1c3 e7e6 g1f3 d7d5 d2d4 f8e7 c1f4 e8g8',
+    'c2c4 c7c5 g1f3 b8c6 b1c3 g7g6 g2g3 f8g7 f1g2 g8f6 e1g1 e8g8',
+    'g1f3 d7d5 g2g3 g8f6 f1g2 e7e6 e1g1 f8e7 d2d3 e8g8 b1d2 c7c5',
+    'g1f3 g8f6 c2c4 g7g6 b1c3 f8g7 e2e4 d7d6 d2d4 e8g8'
+  ];
+  let book = null;
+  function buildBook() {
+    book = new Map();
+    const savedFen = getFen();
+    const savedUp = up;
+    for (const line of BOOK_LINES) {
+      loadFen(START_FEN);
+      for (const u of line.split(' ')) {
+        const key = getFen(false);
+        const m = moveFromUci(u);
+        if (!m) break; // chybná řada – zbytek přeskočit
+        if (!book.has(key)) book.set(key, []);
+        const arr = book.get(key);
+        const e = arr.find(x => x.u === u);
+        if (e) e.w++; else arr.push({ u, w: 1 });
+        makeMove(m);
+      }
+    }
+    loadFen(savedFen);
+    void savedUp;
+  }
+  function bookMove() {
+    if (!book) buildBook();
+    const arr = book.get(getFen(false));
+    if (!arr || !arr.length) return 0;
+    let total = 0;
+    for (const e of arr) total += e.w;
+    let r = Math.random() * total;
+    for (const e of arr) { r -= e.w; if (r <= 0) return moveFromUci(e.u); }
+    return moveFromUci(arr[0].u);
+  }
+
+  // ---------- úrovně síly ----------
+  // 1–4: celé kořenové tahy ohodnocené do pevné hloubky + náhodný šum (lidské chyby)
+  // 5–8: plné prohledávání na čas
+  const LEVELS = [
+    null,
+    { depth: 1, sigma: 170, randomChance: 0.12, book: false },
+    { depth: 2, sigma: 110, randomChance: 0.04, book: false },
+    { depth: 3, sigma: 60, randomChance: 0, book: true },
+    { depth: 4, sigma: 30, randomChance: 0, book: true },
+    { time: 500, maxDepth: 5, book: true },
+    { time: 1200, maxDepth: 7, book: true },
+    { time: 3000, maxDepth: 64, book: true },
+    { time: 7000, maxDepth: 64, book: true }
+  ];
+
+  function gauss() {
+    let u = 0, v = 0;
+    while (!u) u = Math.random();
+    while (!v) v = Math.random();
+    return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
+  }
+
+  // search({level, time, maxDepth, nodes, onInfo}) -> {move, score, depth, nodes, pv, book}
+  function search(opts) {
+    if (!ttKey) ttInit(opts.ttBits);
+    const cfg = Object.assign({}, LEVELS[opts.level || 5] || LEVELS[5]);
+    if (opts.time) cfg.time = opts.time;
+    if (opts.maxDepth) cfg.maxDepth = opts.maxDepth;
+    const onInfo = opts.onInfo || null;
+    const t0 = now();
+    nodes = 0; stopSearch = false;
+    nodeLimit = opts.nodes || 0;
+    killers.fill(0);
+    for (let h = 0; h < history.length; h++) history[h] >>= 2;
+
+    const moves = legalMoves();
+    if (!moves.length) return { move: 0, score: 0, depth: 0, nodes: 0, pv: [] };
+    if (moves.length === 1) return { move: moves[0], score: 0, depth: 0, nodes: 0, pv: [moves[0]], forced: true };
+
+    if (cfg.book && opts.useBook !== false) {
+      const bm = bookMove();
+      if (bm) return { move: bm, score: 0, depth: 0, nodes: 0, pv: [bm], book: true };
+    }
+
+    if (cfg.depth) {
+      // slabší úrovně: každý tah zvlášť do pevné hloubky + šum
+      deadline = 0;
+      if (cfg.randomChance && Math.random() < cfg.randomChance) {
+        const m = moves[(Math.random() * moves.length) | 0];
+        return { move: m, score: 0, depth: 0, nodes: 0, pv: [m] };
+      }
+      let bestM = moves[0], bestS = -INF, bestRaw = 0;
+      for (const m of moves) {
+        makeMove(m);
+        const s = -negamax(cfg.depth - 1, -INF, INF, 1, true);
+        unmakeMove();
+        // u matu žádný šum – mat vidí i začátečník, když ho má na tahu
+        const noisy = Math.abs(s) > MATE_BOUND ? s : s + gauss() * cfg.sigma;
+        if (noisy > bestS) { bestS = noisy; bestM = m; bestRaw = s; }
+      }
+      const res = { move: bestM, score: bestRaw, depth: cfg.depth, nodes, pv: [bestM], time: now() - t0 };
+      if (onInfo) onInfo(res);
+      return res;
+    }
+
+    deadline = cfg.time ? t0 + cfg.time : 0;
+    rootBest = 0; rootScore = 0;
+    let result = { move: moves[0], score: 0, depth: 0, nodes: 0, pv: [moves[0]] };
+    for (let d = 1; d <= (cfg.maxDepth || 64); d++) {
+      const s = negamax(d, -INF, INF, 0, true);
+      if (stopSearch && d > 1) {
+        // nedokončená iterace – vezmeme lepší tah, pokud už ho našla
+        if (rootBest && rootBest !== result.move && rootScore > result.score) {
+          result = Object.assign({}, result, { move: rootBest, score: rootScore, pv: [rootBest] });
+        }
+        break;
+      }
+      result = { move: rootBest || moves[0], score: s, depth: d, nodes, pv: getPv(d + 4), time: now() - t0 };
+      if (onInfo) onInfo(result);
+      if (Math.abs(s) > MATE_BOUND && d >= (MATE - Math.abs(s)) + 1) break; // nalezený mat
+      // další iterace by se už nestihla
+      if (deadline && now() - t0 > (deadline - t0) * 0.55) break;
+    }
+    result.nodes = nodes;
+    result.time = now() - t0;
+    return result;
+  }
+
+  // perft pro testy
+  function perft(depth) {
+    if (depth === 0) return 1;
+    const buf = new Int32Array(256);
+    const n = genMoves(buf, 0, false);
+    let total = 0;
+    for (let i = 0; i < n; i++) {
+      if (!makeMove(buf[i])) continue;
+      total += perft(depth - 1);
+      unmakeMove();
+    }
+    return total;
+  }
+
+  loadFen(START_FEN);
+
+  return {
+    START_FEN, WHITE, BLACK, PAWN, KNIGHT, BISHOP, ROOK, QUEEN, KING, MATE, MATE_BOUND,
+    loadFen, getFen, legalMoves, isLegal,
+    makeMove(m) { return makeMove(m); },
+    undo() { if (up > 0) unmakeMove(); },
+    pieceAt(sq) { return board[sq]; },
+    sideToMove() { return side; },
+    inCheck, gameResult, san, moveToUci, moveFromUci,
+    moveFrom, moveTo, movePromo, moveFlag, sqName, nameSq,
+    kingSquare(c) { return kingSq[c]; },
+    search, stop() { stopSearch = true; }, ttInit, ttClear, perft, evaluate,
+    bookMove, hash() { return [hashLo, hashHi]; }
+  };
+}
+
+  </script>
+  <script type="text/plain" id="worker-src">
+    var E = createChessEngine();
+    E.ttInit(19);
+    onmessage = function (e) {
+      var d = e.data;
+      if (d.type !== 'search') return;
+      E.loadFen(d.startFen);
+      for (var i = 0; i < d.moves.length; i++) E.makeMove(E.moveFromUci(d.moves[i]));
+      var czech = d.czech;
+      function pvSan(pv) {
+        var out = [], n = 0;
+        for (var j = 0; j < pv.length && j < 6; j++) {
+          out.push(E.san(pv[j], czech));
+          if (!E.makeMove(pv[j])) { out.pop(); break; }
+          n++;
+        }
+        while (n--) E.undo();
+        return out;
+      }
+      var r = E.search({
+        level: d.level,
+        time: d.time || 0,
+        useBook: d.useBook !== false,
+        onInfo: function (info) {
+          postMessage({ type: 'info', id: d.id, depth: info.depth, score: info.score, nodes: info.nodes, pv: pvSan(info.pv) });
+        }
+      });
+      postMessage({ type: 'best', id: d.id, move: E.moveToUci(r.move), score: r.score, depth: r.depth, nodes: r.nodes, book: !!r.book, forced: !!r.forced });
+    };
+  </script>
+  <script>
+  (function () {
+    'use strict';
+    const R = createChessEngine();          // pravidla a stav partie
+    const START = R.START_FEN;
+    const LEVEL_NAMES = ['', 'SNOWFLAKE', 'SNOWMAN', 'GINGERBREAD', 'ELF', 'REINDEER', 'ANGEL', 'SNOW QUEEN', 'KING FROST'];
+    const LEVEL_DESC = ['', 'novice', 'beginner', 'amateur', 'club player', 'advanced', 'expert', 'candidate master', 'master'];
+    const SIDE_ICE = 'ICE KINGDOM', SIDE_SANTA = 'SANTA';
+    const TV_MODE = /RetroChessTV|XmasChessTV/i.test(navigator.userAgent) || /[?&]tv\b/.test(location.search);
+    if (TV_MODE) document.body.classList.add('tv');
+    document.getElementById('about-year').textContent = new Date().getFullYear();
+
+    const $ = (id) => document.getElementById(id);
+    const store = {
+      get(k, d) { try { const v = localStorage.getItem('xmasChess.' + k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
+      set(k, v) { try { localStorage.setItem('xmasChess.' + k, JSON.stringify(v)); } catch (e) {} }
+    };
+
+    // ---------- nastavení ----------
+    const S = Object.assign({ theme: 'snow', pieces: 'xmas', blink: true, notation: 'en', sound: true, crt: true, snow: true }, store.get('settings', {}));
+    if (!['snow', 'xmas', 'wood'].includes(S.theme)) S.theme = 'snow';
+    if (!['xmas', 'classic'].includes(S.pieces)) S.pieces = 'xmas';
+    function applySettings() {
+      document.body.classList.toggle('crt', !!S.crt);
+      document.body.classList.remove('theme-wood', 'theme-snow', 'theme-xmas');
+      document.body.classList.add('theme-' + S.theme);
+      buildSprites();
+      renderMoves();
+      renderCaptured();
+      store.set('settings', S);
+    }
+
+    // =========================================================
+    //  ZVUK – jednoduchý 8bitový syntezátor
+    // =========================================================
+    let actx = null;
+    function audio() {
+      if (!actx) {
+        try { actx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return null; }
+      }
+      if (actx.state === 'suspended') actx.resume();
+      return actx;
+    }
+    function tone(freq, dur, type, vol, when, slideTo) {
+      if (!S.sound) return;
+      const a = audio();
+      if (!a) return;
+      const t = a.currentTime + (when || 0);
+      const o = a.createOscillator(), g = a.createGain();
+      o.type = type || 'square';
+      o.frequency.setValueAtTime(freq, t);
+      if (slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, t + dur);
+      g.gain.setValueAtTime(vol || 0.08, t);
+      g.gain.exponentialRampToValueAtTime(0.0008, t + dur);
+      o.connect(g); g.connect(a.destination);
+      o.start(t); o.stop(t + dur + 0.02);
+    }
+    function noise(dur, vol, when) {
+      if (!S.sound) return;
+      const a = audio();
+      if (!a) return;
+      const t = a.currentTime + (when || 0);
+      const len = Math.floor(a.sampleRate * dur);
+      const buf = a.createBuffer(1, len, a.sampleRate);
+      const ch = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) ch[i] = (Math.random() * 2 - 1) * (1 - i / len);
+      const src = a.createBufferSource(), g = a.createGain();
+      src.buffer = buf; g.gain.value = vol || 0.12;
+      src.connect(g); g.connect(a.destination);
+      src.start(t);
+    }
+    const SFX = {
+      select() { tone(1046, 0.04, 'square', 0.05); },
+      move() { tone(196, 0.07, 'square', 0.09); tone(98, 0.08, 'triangle', 0.12, 0.02); },
+      capture() { noise(0.09, 0.14); tone(147, 0.12, 'square', 0.08); },
+      blinkTo() { tone(784, 0.06, 'square', 0.06); },
+      blinkFrom() { tone(523, 0.06, 'square', 0.05); },
+      check() { tone(988, 0.09, 'square', 0.07); tone(740, 0.12, 'square', 0.07, 0.1); },
+      illegal() { tone(110, 0.15, 'sawtooth', 0.06); },
+      hint() { [659, 784, 988].forEach((f, i) => tone(f, 0.07, 'triangle', 0.08, i * 0.07)); },
+      win() {
+        const n = [[659, 1], [659, 1], [659, 2], [659, 1], [659, 1], [659, 2], [659, 1], [784, 1], [523, 1.5], [587, 0.5], [659, 3]];
+        let t = 0;
+        n.forEach(([f, d]) => { tone(f, 0.14 * d, 'square', 0.07, t); t += 0.15 * d; });
+        for (let i = 0; i < 10; i++) noise(0.04, 0.03, i * 0.18);
+      },
+      lose() { [392, 349, 311, 262].forEach((f, i) => tone(f, 0.18, 'square', 0.07, i * 0.17)); },
+      draw() { tone(440, 0.2, 'square', 0.06); tone(440, 0.25, 'square', 0.06, 0.25); }
+    };
+    ['pointerdown', 'keydown'].forEach(ev => window.addEventListener(ev, () => { if (S.sound) audio(); }, { once: true, capture: true }));
+
+    // =========================================================
+    //  GRAFIKA FIGUR – klasické (vektor) nebo jemné pixely 32×32
+    // =========================================================
+    // ---------------------------------------------------------------
+    //  FIGURY – vektorové tvary v souřadnicích 0–100
+    //  body: obrys figury (sjednocení podcest), detail: čáry uvnitř,
+    //  dots: tečky (oko, nozdra) v barvě obrysu
+    // ---------------------------------------------------------------
+    const PIECE_BASE = 'M24 80 L76 80 Q80 80 80 84 L80 88 Q80 91 77 91 L23 91 Q20 91 20 88 L20 84 Q20 80 24 80 Z';
+    const PIECE_SHAPES = {
+      1: { // pěšec
+        body: 'M50 15 A12 12 0 1 1 49.9 15 Z ' +
+          'M36 43 Q50 37 64 43 L64 48 Q50 53 36 48 Z ' +
+          'M42 49 Q45 66 30 80 L70 80 Q55 66 58 49 Z ' + PIECE_BASE,
+        detail: 'M37 46 Q50 50 63 46 M26 80 L74 80',
+        dots: []
+      },
+      2: { // jezdec (hlava koně hledí doleva)
+        body: 'M66 80 L67 64 C71 52 74 38 66 27 L70 13 L60 20 L55 11 L50 22 ' +
+          'C40 25 31 35 24 47 L20 56 C19 61 24 64 29 61 L39 55 ' +
+          'C43 56 46 58 44 62 C37 68 33 74 33 80 Z ' + PIECE_BASE,
+        detail: 'M66 27 C60 40 62 52 58 64 M26 80 L74 80 M29 61 L33 58',
+        dots: [[44, 33, 3.2], [26.5, 53, 1.8]]
+      },
+      3: { // střelec
+        body: 'M50 5 A5 5 0 1 1 49.9 5 Z ' +
+          'M50 14 C65 24 65 39 59 47 L41 47 C35 39 35 24 50 14 Z ' +
+          'M35 47 Q50 42 65 47 L65 53 Q50 58 35 53 Z ' +
+          'M42 55 Q46 68 30 80 L70 80 Q54 68 58 55 Z ' + PIECE_BASE,
+        detail: 'M55 23 L46 35 M37 51 Q50 55 63 51 M26 80 L74 80',
+        dots: []
+      },
+      4: { // věž
+        body: 'M27 20 L36 20 L36 27 L45 27 L45 20 L55 20 L55 27 L64 27 L64 20 L73 20 L73 38 ' +
+          'Q73 42 69 42 L31 42 Q27 42 27 38 Z ' +
+          'M31 41 L69 41 L65 48 L35 48 Z ' +
+          'M35 47 L65 47 L68 72 L32 72 Z ' +
+          'M28 71 L72 71 L75 80 L25 80 Z ' + PIECE_BASE,
+        detail: 'M30 42 L70 42 M35 48 L65 48 M32 72 L68 72 M26 80 L74 80',
+        dots: []
+      },
+      5: { // dáma
+        body: 'M32 58 L25 32 L37 47 L39 23 L46 44 L50 19 L54 44 L61 23 L63 47 L75 32 L68 58 Z ' +
+          'M25 31 A4.5 4.5 0 1 1 24.9 31 Z M39 21 A4.5 4.5 0 1 1 38.9 21 Z M50 15 A4.5 4.5 0 1 1 49.9 15 Z ' +
+          'M61 21 A4.5 4.5 0 1 1 60.9 21 Z M75 31 A4.5 4.5 0 1 1 74.9 31 Z ' +
+          'M32 57 Q50 52 68 57 L67 64 Q50 59 33 64 Z ' +
+          'M38 63 Q47 72 30 80 L70 80 Q53 72 62 63 Z ' + PIECE_BASE,
+        detail: 'M33 60 Q50 56 67 60 M26 80 L74 80',
+        dots: []
+      },
+      6: { // král
+        body: 'M46.5 4 L53.5 4 L53.5 10 L59.5 10 L59.5 17 L53.5 17 L53.5 24 L46.5 24 L46.5 17 L40.5 17 L40.5 10 L46.5 10 Z ' +
+          'M50 23 C57 23 59 29 50 33 C41 29 43 23 50 23 Z ' +
+          'M30 39 C29 26 44 25 50 33 C56 25 71 26 70 39 C69 48 64 52 64 57 L36 57 C36 52 31 48 30 39 Z ' +
+          'M33 56 Q50 51 67 56 L66 63 Q50 58 34 63 Z ' +
+          'M38 62 Q47 72 30 80 L70 80 Q53 72 62 62 Z ' + PIECE_BASE,
+        detail: 'M50 33 L50 55 M34 59 Q50 55 66 59 M26 80 L74 80',
+        dots: []
+      }
+    };
+
+    // vykreslení figur – hladké (vektor) a jemné pixely (32×32)
+    const PIECE_PAL = {
+      wood: { w: { hi: '#ffffff', fill: '#f4ead2', shade: '#c9b48c', line: '#2a1a0c' }, b: { hi: '#6b5d55', fill: '#3a2f2a', shade: '#1a1311', line: '#0e0806', rim: '#d9c7a3' } },
+      blue: { w: { hi: '#ffffff', fill: '#eef3fb', shade: '#aebbd2', line: '#141b30' }, b: { hi: '#ff8a70', fill: '#c9372a', shade: '#7c1c14', line: '#2a0806' } },
+      green: { w: { hi: '#f2fff2', fill: '#c8ffc8', shade: '#7fd98a', line: '#04220b' }, b: { hi: '#2f6a37', fill: '#0f3315', shade: '#061a09', line: '#000a02', rim: '#9dff9f' } }
+    };
+    const _pathCache = {};
+    function piecePaths(t) {
+      if (!_pathCache[t]) {
+        const s = PIECE_SHAPES[t];
+        _pathCache[t] = { body: new Path2D(s.body), detail: new Path2D(s.detail), dots: s.dots };
+      }
+      return _pathCache[t];
+    }
+    function drawVectorPiece(g, t, c, size, theme) {
+      const pal = PIECE_PAL.blue[c ? 'b' : 'w'];
+      const P = piecePaths(t);
+      g.save();
+      g.scale(size / 100, size / 100);
+      g.lineJoin = 'round'; g.lineCap = 'round';
+      // stín pod figurou
+      g.fillStyle = 'rgba(0,0,0,0.22)';
+      g.beginPath(); g.ellipse(52, 92, 30, 4, 0, 0, Math.PI * 2); g.fill();
+      // světlý lem tmavých figur (aby byly vidět na tmavých polích)
+      if (pal.rim) { g.strokeStyle = pal.rim; g.lineWidth = 9; g.stroke(P.body); }
+      g.strokeStyle = pal.line; g.lineWidth = 5.5; g.stroke(P.body);
+      const grad = g.createLinearGradient(20, 0, 80, 0);
+      grad.addColorStop(0, pal.hi); grad.addColorStop(0.35, pal.fill); grad.addColorStop(1, pal.shade);
+      g.fillStyle = grad; g.fill(P.body);
+      g.strokeStyle = pal.line; g.lineWidth = 2.6; g.stroke(P.detail);
+      g.fillStyle = pal.line;
+      for (const [x, y, r] of P.dots) { g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill(); }
+      g.restore();
+    }
+    // =========================================================
+    //  VÁNOČNÍ FIGURY – pixel art 32×32 (kresleno tvary, obrys se dopočítá)
+    //  barva 0 = Ledové království (bílí), 1 = Santa a přátelé (červení)
+    // =========================================================
+    const XPAL = {
+      0: {
+        ol: '#13213f', snow: '#ffffff', snowS: '#c9dcf2', snowH: '#ffffff',
+        ice: '#c4e8ff', iceS: '#78b9e8', iceD: '#3a7fc2', iceH: '#f4fcff',
+        robe: '#5b93e0', robeS: '#3462b0', robeH: '#9cc4ff',
+        gown: '#a9d6ff', gownS: '#5f9fe0', gownH: '#e4f4ff',
+        skin: '#f6e2d8', skinS: '#d9b7aa', coal: '#1a1c2c', carrot: '#ff8a2a', carrotS: '#c95a10',
+        twig: '#7a4e2a', gem: '#b98cff', silver: '#eef6ff', silverS: '#a9bfdc',
+        scarf: '#4fa3ff', scarfS: '#2a6fc9', eye: '#1d4f9c', hair: '#f4f8ff', hairS: '#bfd0e8', lips: '#c06a86'
+      },
+      1: {
+        ol: '#2b0a0a', red: '#d9252f', redS: '#911219', redH: '#ff6b5f',
+        white: '#ffffff', whiteS: '#d0d7e2', skin: '#f7c49c', skinS: '#d8926a', cheek: '#ef7f76',
+        ging: '#c46c2c', gingS: '#88431a', gingH: '#eb9d52',
+        green: '#2fa84f', greenS: '#17702f', greenH: '#74e08c',
+        gold: '#ffd23f', goldS: '#c9921a', black: '#1c1414', blackH: '#4a3c3c',
+        brick: '#bd4a2e', brickS: '#7d2a18', brickH: '#e0734f', mortar: '#ecd2b0',
+        fur: '#a86a2f', furS: '#704217', furH: '#d9a35e', antler: '#ead09a', antlerS: '#b08c52', nose: '#ff2424',
+        smoke: '#e8e8ee', smokeS: '#b6bac6', wood: '#8a5526', eye: '#1c1414', hair: '#ffd66b', hairS: '#d9a33a',
+        wing: '#ffffff', wingS: '#c9d4e6'
+      }
+    };
+
+    function xmasGrid() {
+      const G = new Array(32 * 32).fill(null);
+      const set = (x, y, c) => { x = Math.floor(x); y = Math.floor(y); if (x >= 0 && y >= 0 && x < 32 && y < 32) G[y * 32 + x] = c; };
+      const inPoly = (pts, x, y) => {
+        let ins = false;
+        for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+          const [xi, yi] = pts[i], [xj, yj] = pts[j];
+          if (((yi > y) !== (yj > y)) && (x < (xj - xi) * (y - yi) / (yj - yi) + xi)) ins = !ins;
+        }
+        return ins;
+      };
+      const D = {
+        G, px: set,
+        clear(x, y) { if (x >= 0 && y >= 0 && x < 32 && y < 32) G[y * 32 + x] = null; },
+        rect(x, y, w, h, c) { for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) set(i, j, c); },
+        // obdélník se stínem vpravo a světlem vlevo
+        srect(x, y, w, h, c, s, hi) {
+          for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) {
+            const f = (i - x) / Math.max(1, w - 1);
+            set(i, j, f > 0.72 ? s : (hi && f < 0.16 ? hi : c));
+          }
+        },
+        ell(cx, cy, rx, ry, c) {
+          for (let y = Math.floor(cy - ry - 1); y <= cy + ry + 1; y++) for (let x = Math.floor(cx - rx - 1); x <= cx + rx + 1; x++) {
+            const dx = (x + 0.5 - cx) / rx, dy = (y + 0.5 - cy) / ry;
+            if (dx * dx + dy * dy <= 1) set(x, y, c);
+          }
+        },
+        // stínovaná koule – světlo zleva shora
+        sell(cx, cy, rx, ry, c, s, hi) {
+          for (let y = Math.floor(cy - ry - 1); y <= cy + ry + 1; y++) for (let x = Math.floor(cx - rx - 1); x <= cx + rx + 1; x++) {
+            const dx = (x + 0.5 - cx) / rx, dy = (y + 0.5 - cy) / ry;
+            if (dx * dx + dy * dy > 1) continue;
+            let col = c;
+            if (dx * 0.8 + dy * 0.45 > 0.5) col = s;
+            else if (hi && -dx * 0.6 - dy * 0.7 > 0.5) col = hi;
+            set(x, y, col);
+          }
+        },
+        poly(pts, c) {
+          const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
+          for (let y = Math.floor(Math.min(...ys)); y <= Math.ceil(Math.max(...ys)); y++)
+            for (let x = Math.floor(Math.min(...xs)); x <= Math.ceil(Math.max(...xs)); x++)
+              if (inPoly(pts, x + 0.5, y + 0.5)) set(x, y, c);
+        },
+        // mnohoúhelník se stínem podle polohy v řádku
+        spoly(pts, c, s, hi) {
+          const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
+          const x0 = Math.floor(Math.min(...xs)), x1 = Math.ceil(Math.max(...xs));
+          for (let y = Math.floor(Math.min(...ys)); y <= Math.ceil(Math.max(...ys)); y++) {
+            let mn = 99, mx = -1;
+            for (let x = x0; x <= x1; x++) if (inPoly(pts, x + 0.5, y + 0.5)) { mn = Math.min(mn, x); mx = Math.max(mx, x); }
+            if (mx < 0) continue;
+            for (let x = mn; x <= mx; x++) {
+              if (!inPoly(pts, x + 0.5, y + 0.5)) continue;
+              const f = (x - mn) / Math.max(1, mx - mn);
+              set(x, y, f > 0.7 ? s : (hi && f < 0.17 ? hi : c));
+            }
+          }
+        },
+        line(x0, y0, x1, y1, c) {
+          x0 = Math.round(x0); y0 = Math.round(y0); x1 = Math.round(x1); y1 = Math.round(y1);
+          const dx = Math.abs(x1 - x0), dy = -Math.abs(y1 - y0), sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1;
+          let err = dx + dy;
+          for (;;) {
+            set(x0, y0, c);
+            if (x0 === x1 && y0 === y1) break;
+            const e2 = 2 * err;
+            if (e2 >= dy) { err += dy; x0 += sx; }
+            if (e2 <= dx) { err += dx; y0 += sy; }
+          }
+        },
+        dots(list, c) { for (const [x, y] of list) set(x, y, c); }
+      };
+      return D;
+    }
+
+    const XMAS_DRAW = {
+      // ---------------- LEDOVÉ KRÁLOVSTVÍ ----------------
+      0: {
+        1(d, P) { // malý sněhulák
+          d.sell(16, 25.5, 7, 5.2, P.snow, P.snowS, P.snowH);
+          d.line(10, 22, 6, 18, P.twig); d.line(7, 19, 6, 21, P.twig);
+          d.line(22, 22, 26, 18, P.twig); d.line(25, 19, 26, 21, P.twig);
+          d.sell(16, 16.8, 4.8, 4.4, P.snow, P.snowS, P.snowH);
+          d.rect(11, 20, 10, 2, P.scarf); d.rect(19, 20, 2, 2, P.scarfS);
+          d.rect(18, 22, 2, 3, P.scarf); d.px(19, 23, P.scarfS); d.px(19, 24, P.scarfS);
+          d.ell(16, 12.6, 4.2, 2.2, P.scarf); d.rect(18, 12, 2, 2, P.scarfS);
+          d.px(16, 10, P.snow); d.px(15, 10, P.snow); d.px(16, 9, P.snow);
+          d.dots([[14, 16], [17, 16]], P.coal);
+          d.dots([[16, 17], [17, 17]], P.carrot); d.px(18, 17, P.carrotS);
+          d.dots([[16, 24], [16, 27]], P.coal);
+        },
+        4(d, P) { // ledový obelisk
+          d.srect(7, 27, 18, 4, P.ice, P.iceD, P.iceH);
+          d.rect(7, 27, 18, 1, P.iceH);
+          d.spoly([[10, 27], [22, 27], [20.5, 11], [11.5, 11]], P.ice, P.iceS, P.iceH);
+          d.rect(11, 11, 10, 1, P.iceS);
+          d.spoly([[11, 11.5], [21, 11.5], [16, 4]], P.iceH, P.iceS, P.snow);
+          // vyrytá vločka
+          d.line(16, 16, 16, 23, P.iceD); d.line(13, 19, 19, 19, P.iceD);
+          d.dots([[14, 17], [18, 17], [14, 21], [18, 21]], P.iceD);
+          d.dots([[13, 8], [12, 13], [12, 24]], P.snow);
+        },
+        2(d, P) { // ledový kůň
+          d.srect(8, 27, 16, 4, P.ice, P.iceD, P.iceH);
+          d.rect(8, 27, 16, 1, P.iceH);
+          // hřívа z rampouchů
+          d.poly([[20, 9], [26, 11], [21, 13]], P.iceS);
+          d.poly([[21, 13], [27, 16], [22, 17]], P.iceS);
+          d.poly([[22, 17], [27, 21], [22, 21]], P.iceS);
+          d.poly([[22, 21], [26, 25], [22, 25]], P.iceS);
+          d.spoly([[22, 27], [23, 17], [21, 11], [18, 8], [14, 8], [10, 11], [6, 15], [6, 18], [8, 19.5], [11, 19], [14, 18.5], [15, 22], [12, 27]], P.ice, P.iceS, P.iceH);
+          d.poly([[16, 8.5], [17, 3], [19.5, 8.5]], P.ice); d.px(17, 6, P.iceS);
+          d.rect(7, 15, 3, 1, P.iceH);
+          d.px(12, 12, P.iceD); d.px(13, 12, P.iceD); d.px(12, 11, P.snow);
+          d.px(7, 17, P.iceD);
+          d.line(14, 19, 13, 25, P.iceS);
+        },
+        3(d, P) { // rampouchový mág
+          // hůl s ledovým krystalem
+          d.line(25, 9, 25, 30, P.iceD);
+          d.spoly([[25, 1], [27.5, 5], [25, 9.5], [22.5, 5]], P.ice, P.iceS, P.snow);
+          // plášť
+          d.spoly([[12, 17], [20, 17], [24, 30], [8, 30]], P.robe, P.robeS, P.robeH);
+          d.rect(8, 29, 16, 2, P.snow); d.rect(19, 29, 5, 2, P.snowS);
+          d.poly([[10, 31], [11, 28], [12, 31]], P.ice);
+          d.line(16, 18, 16, 28, P.robeS);
+          // rukáv a ruka na holi
+          d.sell(21.5, 20, 2.3, 2.6, P.robe, P.robeS);
+          d.px(24, 20, P.skin); d.px(24, 21, P.skinS);
+          // obličej
+          d.sell(16, 14.6, 3.4, 3.2, P.skin, P.skinS);
+          d.dots([[15, 14], [17, 14]], P.eye);
+          // špičatý klobouk
+          d.spoly([[10.5, 12.5], [21.5, 12.5], [16, 1.5]], P.robe, P.robeS, P.robeH);
+          d.rect(10, 11, 12, 2, P.robeS); d.rect(10, 11, 12, 1, P.robeH);
+          d.line(16, 5, 16, 9, P.snow); d.line(14, 7, 18, 7, P.snow); d.dots([[14, 5], [18, 5], [14, 9], [18, 9]], P.robeH);
+          // rampouchy na krempě
+          d.dots([[10, 13], [10, 14], [21, 13], [21, 14], [21, 15]], P.ice);
+        },
+        5(d, P) { // Sněhová královna
+          // ledový límec za hlavou
+          d.poly([[8, 19], [5, 9], [10, 13], [10.5, 6], [13, 12], [16, 9], [19, 12], [21.5, 6], [22, 13], [27, 9], [24, 19]], P.iceS);
+          d.poly([[9, 18], [7, 11], [11, 14], [12, 9], [14, 13], [16, 11], [18, 13], [20, 9], [21, 14], [25, 11], [23, 18]], P.ice);
+          // šaty
+          d.spoly([[12.5, 15.5], [19.5, 15.5], [26, 30], [6, 30]], P.gown, P.gownS, P.gownH);
+          d.rect(6, 29, 20, 2, P.snow); d.rect(21, 29, 5, 2, P.snowS);
+          d.dots([[12, 24], [11, 25], [13, 25], [12, 26], [19, 21], [18, 22], [20, 22], [19, 23], [16, 27], [15, 26], [17, 26]], P.snow);
+          d.rect(13, 18, 6, 1, P.silver);
+          // vlasy a obličej
+          d.sell(16, 10.8, 4.3, 4.6, P.hair, P.hairS);
+          d.rect(11, 11, 2, 6, P.hair); d.rect(19, 11, 2, 6, P.hairS);
+          d.sell(16, 11.6, 3.1, 3.2, P.skin, P.skinS);
+          d.dots([[15, 11], [17, 11]], P.eye); d.px(16, 13, P.lips);
+          // koruna z ledových hrotů
+          d.spoly([[12, 8], [12.5, 2.5], [14.2, 6], [16, 0.5], [17.8, 6], [19.5, 2.5], [20, 8]], P.ice, P.iceS, P.snow);
+          d.px(16, 6, P.gem);
+        },
+        6(d, P) { // Král Mráz
+          // plášť
+          d.spoly([[10, 15], [22, 15], [25.5, 30], [6.5, 30]], P.robe, P.robeS, P.robeH);
+          d.rect(7, 28, 18, 3, P.snow); d.rect(21, 28, 4, 3, P.snowS);
+          d.rect(15, 18, 2, 10, P.snow);
+          d.dots([[15, 20], [16, 24], [9, 29], [13, 29], [17, 29], [21, 29]], P.coal);
+          // rukávy
+          d.sell(8.8, 20.5, 2.5, 4.4, P.robe, P.robeS, P.robeH);
+          d.sell(23.2, 20.5, 2.5, 4.4, P.robe, P.robeS);
+          d.rect(7, 24, 4, 1, P.snow); d.rect(21, 24, 4, 1, P.snow);
+          d.dots([[8, 25], [9, 25], [23, 25], [24, 25]], P.skin);
+          // kožešinový límec
+          d.sell(16, 14.8, 7, 2.3, P.snow, P.snowS);
+          // dlouhé vousy
+          d.spoly([[12, 11.5], [20, 11.5], [19.5, 20], [16, 24], [12.5, 20]], P.hair, P.hairS, P.snow);
+          d.line(14, 14, 15, 20, P.hairS); d.line(18, 14, 17, 20, P.hairS);
+          // obličej
+          d.sell(16, 9.6, 3.6, 3, P.skin, P.skinS);
+          d.rect(13, 7, 3, 1, P.snow); d.rect(17, 7, 3, 1, P.snow);
+          d.dots([[14, 9], [18, 9]], P.eye);
+          d.px(16, 10, P.skinS);
+          d.rect(13, 11, 7, 1, P.snow);
+          // ledová koruna
+          d.srect(11, 4, 10, 2, P.silver, P.silverS, P.snow);
+          d.poly([[11, 4.5], [11.5, 0], [13.5, 4.5]], P.ice);
+          d.poly([[14.5, 4.5], [16, -0.5], [17.5, 4.5]], P.ice);
+          d.poly([[18.5, 4.5], [20.5, 0], [21, 4.5]], P.ice);
+          d.px(16, 5, P.gem); d.px(12, 5, P.scarf); d.px(20, 5, P.scarf);
+        }
+      },
+      // ---------------- SANTA A PŘÁTELÉ ----------------
+      1: {
+        1(d, P) { // perníček s polevou
+          d.sell(13, 26.5, 2.7, 3.7, P.ging, P.gingS, P.gingH);
+          d.sell(19, 26.5, 2.7, 3.7, P.ging, P.gingS, P.gingH);
+          d.sell(10, 19.2, 3.6, 1.9, P.ging, P.gingS, P.gingH);
+          d.sell(22, 19.2, 3.6, 1.9, P.ging, P.gingS, P.gingH);
+          d.spoly([[12, 17], [20, 17], [21, 25], [11, 25]], P.ging, P.gingS, P.gingH);
+          d.sell(16, 13.2, 4.6, 4.4, P.ging, P.gingS, P.gingH);
+          // poleva
+          d.dots([[7, 18], [8, 19], [7, 20], [25, 18], [24, 19], [25, 20]], P.white);
+          d.dots([[11, 28], [12, 29], [13, 28], [14, 29], [18, 29], [19, 28], [20, 29], [21, 28]], P.white);
+          d.dots([[14, 15], [15, 16], [16, 16], [17, 16], [18, 15]], P.white);
+          d.dots([[14, 12], [18, 12]], P.black);
+          d.dots([[13, 14], [19, 14]], P.cheek);
+          d.px(16, 19, P.red); d.px(16, 21, P.green); d.px(16, 23, P.red);
+        },
+        4(d, P) { // komín se sněhem
+          d.srect(6, 28, 20, 3, P.brickS, P.black, P.brick);
+          d.srect(9, 12, 14, 16, P.brick, P.brickS, P.brickH);
+          for (const y of [15, 18, 21, 24, 27]) d.rect(9, y, 14, 1, P.mortar);
+          for (let row = 0; row < 5; row++) {
+            const y0 = 12 + row * 3;
+            const xs = row % 2 ? [12, 17, 21] : [10, 15, 19];
+            for (const x of xs) d.rect(x, y0, 1, row === 0 ? 3 : 2, P.mortar);
+          }
+          d.srect(7, 9, 18, 3, P.brickS, P.black, P.brick);
+          d.ell(16, 8.6, 9.2, 2.2, P.white);
+          d.rect(8, 9, 2, 2, P.white); d.px(13, 11, P.white); d.px(21, 11, P.white); d.px(21, 12, P.white);
+          d.rect(18, 8, 6, 1, P.whiteS);
+          // obláček kouře
+          d.sell(19.5, 4.6, 2.6, 2, P.smoke, P.smokeS);
+          d.sell(23, 2.4, 1.8, 1.4, P.smoke, P.smokeS);
+          // cesmína
+          d.dots([[13, 19], [14, 18], [15, 19], [17, 19], [18, 18], [19, 19], [14, 20], [18, 20]], P.green);
+          d.dots([[15, 20], [16, 19], [17, 20], [16, 21]], P.red);
+        },
+        2(d, P) { // sob s červeným nosem
+          d.srect(8, 27, 16, 4, P.red, P.redS, P.redH);
+          d.rect(8, 27, 16, 2, P.white); d.rect(20, 27, 4, 2, P.whiteS);
+          // parohy
+          d.line(16, 9, 14, 2, P.antler); d.line(15, 5, 12, 3, P.antler); d.line(14, 2, 13, 0, P.antler);
+          d.line(19, 9, 21, 2, P.antlerS); d.line(20, 5, 23, 3, P.antlerS); d.line(21, 2, 22, 0, P.antlerS);
+          // hlava a krk
+          d.spoly([[22, 27], [22.5, 18], [21, 13], [18, 9], [14, 9], [9, 12], [6, 15], [6, 18.5], [10, 19.5], [13, 18.5], [14.5, 22], [12, 27]], P.fur, P.furS, P.furH);
+          d.poly([[19, 11], [24, 9], [21.5, 13]], P.furS);
+          d.sell(8.5, 16.5, 2.8, 2.2, P.furH, P.fur);
+          d.sell(5.6, 15.4, 2.3, 2.1, P.nose, P.redS, P.redH);
+          d.px(4, 14, P.white);
+          d.px(13, 12, P.eye); d.px(12, 12, P.white);
+          // postroj se zvonečkem
+          d.line(14, 21, 22, 19, P.red); d.line(14, 22, 22, 20, P.redS);
+          d.sell(15.5, 24, 1.7, 1.6, P.gold, P.goldS); d.px(15, 25, P.black);
+        },
+        3(d, P) { // skřítek s prakem na cukroví
+          // nohy – pruhované punčochy a boty
+          for (let y = 27; y < 30; y++) { const c = y % 2 ? P.white : P.red; d.rect(12, y, 3, 1, c); d.rect(18, y, 3, 1, c); }
+          d.rect(10, 30, 5, 1, P.greenS); d.rect(18, 30, 5, 1, P.greenS); d.px(10, 29, P.greenS); d.px(22, 29, P.greenS);
+          // kabátek
+          d.spoly([[12, 18], [20, 18], [23, 27.5], [9, 27.5]], P.green, P.greenS, P.greenH);
+          d.dots([[9, 27], [11, 26], [13, 27], [15, 26], [17, 27], [19, 26], [21, 27]], P.greenS);
+          d.rect(11, 22, 10, 1, P.black); d.px(16, 22, P.gold); d.px(15, 22, P.gold);
+          // ruka dole
+          d.line(12, 19, 10, 23, P.green); d.line(11, 19, 9, 23, P.green); d.px(9, 24, P.skin);
+          // ruka nahoře s prakem
+          d.line(20, 19, 23, 15, P.green); d.line(21, 19, 24, 15, P.green);
+          d.px(24, 14, P.skin); d.px(23, 14, P.skin);
+          d.line(25, 16, 25, 13, P.wood); d.line(25, 13, 23, 10, P.wood); d.line(25, 13, 27, 10, P.wood);
+          d.line(23, 10, 27, 10, P.red);
+          // cukrátko v letu
+          d.sell(28.5, 6.5, 1.8, 1.8, P.red, P.redS); d.px(28, 6, P.white); d.px(29, 7, P.white);
+          // hlava a uši
+          d.poly([[13, 13], [9, 10.5], [12.5, 16]], P.skin); d.px(10, 11, P.skinS);
+          d.poly([[19, 13], [23, 10.5], [19.5, 16]], P.skinS);
+          d.sell(16, 14.6, 3.8, 3.7, P.skin, P.skinS);
+          d.dots([[15, 14], [17, 14]], P.black);
+          d.dots([[13, 15], [19, 15]], P.cheek);
+          d.px(16, 16, P.redS);
+          // čepice se zvonečkem
+          d.spoly([[11.5, 12], [20.5, 12], [17.5, 4], [15, 3]], P.green, P.greenS, P.greenH);
+          d.poly([[15, 3], [17.5, 4.2], [21, 2.5], [20.5, 1.5]], P.green);
+          d.sell(21.6, 2, 1.5, 1.5, P.gold, P.goldS);
+          d.rect(11, 11, 10, 2, P.red); d.rect(18, 11, 3, 2, P.redS);
+        },
+        5(d, P) { // anděl
+          // křídla
+          d.spoly([[11, 16], [4, 10], [1.5, 15], [3, 21], [11, 22]], P.wing, P.wingS, P.wing);
+          d.line(4, 14, 10, 17, P.wingS); d.line(4, 18, 10, 20, P.wingS);
+          d.spoly([[21, 16], [28, 10], [30.5, 15], [29, 21], [21, 22]], P.wing, P.wingS, P.wing);
+          d.line(28, 14, 22, 17, P.wingS); d.line(28, 18, 22, 20, P.wingS);
+          // šaty
+          d.spoly([[12.5, 15], [19.5, 15], [25, 30], [7, 30]], P.white, P.whiteS, P.white);
+          d.rect(7, 29, 18, 2, P.gold); d.rect(20, 29, 5, 2, P.goldS);
+          d.rect(13, 20, 7, 1, P.gold);
+          d.line(16, 21, 16, 28, P.whiteS);
+          // ruce s hvězdičkou
+          d.dots([[14, 18], [18, 18]], P.skin);
+          d.dots([[16, 15], [14, 16], [15, 16], [16, 16], [17, 16], [18, 16], [15, 17], [16, 17], [17, 17], [15, 18], [17, 18]], P.gold);
+          // vlasy a obličej
+          d.sell(16, 9.4, 4.6, 4.6, P.hair, P.hairS);
+          d.rect(11, 9, 2, 6, P.hair); d.rect(19, 9, 2, 6, P.hairS);
+          d.sell(16, 10.2, 3.3, 3.4, P.skin, P.skinS);
+          d.dots([[15, 10], [17, 10]], P.eye); d.px(16, 12, P.cheek);
+          d.dots([[14, 11], [18, 11]], P.cheek);
+          // svatozář
+          d.ell(16, 2.6, 4.6, 1.6, P.gold);
+          for (let x = 14; x <= 18; x++) d.clear(x, 2);
+          d.px(19, 3, P.goldS); d.px(20, 2, P.goldS);
+        },
+        6(d, P) { // Santa
+          // boty
+          d.srect(10, 28, 5, 3, P.black, P.black, P.blackH);
+          d.srect(17, 28, 5, 3, P.black, P.black, P.blackH);
+          // kabát
+          d.spoly([[10, 16.5], [22, 16.5], [24.5, 28], [7.5, 28]], P.red, P.redS, P.redH);
+          d.rect(8, 26, 16, 2, P.white); d.rect(20, 26, 4, 2, P.whiteS);
+          d.rect(15, 17, 2, 9, P.white);
+          d.rect(9, 21, 14, 2, P.black); d.srect(14, 21, 4, 2, P.gold, P.goldS); d.px(15, 21, P.black); d.px(16, 22, P.black);
+          // rukávy a rukavice
+          d.sell(8.6, 20.5, 2.6, 4.2, P.red, P.redS, P.redH);
+          d.sell(23.4, 20.5, 2.6, 4.2, P.red, P.redS);
+          d.rect(7, 24, 4, 1, P.white); d.rect(21, 24, 4, 1, P.white);
+          d.sell(8.6, 26, 1.8, 1.4, P.black, P.black, P.blackH);
+          d.sell(23.4, 26, 1.8, 1.4, P.black, P.black, P.blackH);
+          // vousy
+          d.sell(16, 15.4, 5.8, 4.4, P.white, P.whiteS);
+          d.dots([[13, 18], [16, 19], [18, 17]], P.whiteS);
+          // obličej
+          d.sell(16, 10.6, 3.9, 3.1, P.skin, P.skinS);
+          d.dots([[14, 10], [18, 10]], P.black);
+          d.dots([[13, 11], [19, 11]], P.cheek);
+          d.px(16, 11, P.cheek);
+          d.rect(13, 12, 3, 1, P.white); d.rect(17, 12, 3, 1, P.white); d.px(16, 12, P.whiteS);
+          // čepice s bambulí
+          d.spoly([[11, 8], [21, 8], [19.5, 3.5], [14, 2.5]], P.red, P.redS, P.redH);
+          d.poly([[15.5, 2.8], [19.5, 3.5], [24.5, 6.5], [23, 7.5]], P.redS);
+          d.srect(10, 7, 12, 2, P.white, P.whiteS);
+          d.sell(24.6, 7.4, 1.9, 1.9, P.white, P.whiteS);
+        }
+      }
+    };
+
+    function drawXmasPiece(t, c) {
+      const d = xmasGrid();
+      const P = XPAL[c];
+      XMAS_DRAW[c][t](d, P);
+      const G = d.G;
+      const out = document.createElement('canvas');
+      out.width = 32; out.height = 32;
+      const g = out.getContext('2d');
+      const filled = (x, y) => x >= 0 && y >= 0 && x < 32 && y < 32 && G[y * 32 + x] !== null;
+      for (let y = 0; y < 32; y++) for (let x = 0; x < 32; x++) {
+        let col = G[y * 32 + x];
+        if (col === null && (filled(x - 1, y) || filled(x + 1, y) || filled(x, y - 1) || filled(x, y + 1))) col = P.ol;
+        if (col) { g.fillStyle = col; g.fillRect(x, y, 1, 1); }
+      }
+      return out;
+    }
+
+    function drawPixelPiece(t, c, theme) {
+      const N = 32;
+      const pal = PIECE_PAL[theme][c ? 'b' : 'w'];
+      const P = piecePaths(t);
+      const mk = () => { const cv = document.createElement('canvas'); cv.width = N; cv.height = N; return cv; };
+      const m1 = mk(), g1 = m1.getContext('2d');
+      g1.scale(N / 100, N / 100); g1.fillStyle = '#000'; g1.fill(P.body);
+      const m2 = mk(), g2 = m2.getContext('2d');
+      g2.scale(N / 100, N / 100); g2.strokeStyle = '#000'; g2.lineWidth = 3.6; g2.lineCap = 'round'; g2.stroke(P.detail);
+      g2.fillStyle = '#000'; for (const [x, y, r] of P.dots) { g2.beginPath(); g2.arc(x, y, r + 0.6, 0, Math.PI * 2); g2.fill(); }
+      const a1 = g1.getImageData(0, 0, N, N).data, a2 = g2.getImageData(0, 0, N, N).data;
+      const inside = (x, y) => x >= 0 && y >= 0 && x < N && y < N && a1[(y * N + x) * 4 + 3] > 120;
+      const out = mk(), go = out.getContext('2d');
+      const hex = (h) => h;
+      for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+        let col = null;
+        if (inside(x, y)) {
+          if (a2[(y * N + x) * 4 + 3] > 110) col = pal.line;
+          else if (!inside(x - 1, y) || !inside(x, y - 1)) col = pal.hi;
+          else if (!inside(x + 1, y) || !inside(x, y + 1) || !inside(x + 2, y)) col = pal.shade;
+          else col = pal.fill;
+        } else if (inside(x - 1, y) || inside(x + 1, y) || inside(x, y - 1) || inside(x, y + 1)) col = pal.line;
+        else if (pal.rim && (inside(x - 2, y) || inside(x + 2, y) || inside(x, y - 2) || inside(x, y + 2) || inside(x - 1, y - 1) || inside(x + 1, y + 1) || inside(x - 1, y + 1) || inside(x + 1, y - 1))) col = pal.rim;
+        if (col) { go.fillStyle = hex(col); go.fillRect(x, y, 1, 1); }
+      }
+      return out;
+    }
+
+    const THEMES = {
+      snow: { light: '#e8dcbc', dark: '#5f86b0', coord: ['#5f86b0', '#f1e8d0'] },
+      xmas: { light: '#eee2c0', dark: '#3f7f52', coord: ['#3f7f52', '#f4ead0'] },
+      wood: { light: '#e2c08d', dark: '#9a6438', coord: ['#9a6438', '#f3dcb4'] }
+    };
+    const xmasBase = new Map();
+    let pieceCache = new Map();
+    function buildSprites() { pieceCache = new Map(); }
+    // obrázek figury v dané velikosti (v pixelech zařízení)
+    function pieceImage(p, size) {
+      size = Math.max(8, Math.round(size));
+      const key = S.pieces + '|' + S.theme + '|' + p + '|' + size;
+      let cv = pieceCache.get(key);
+      if (cv) return cv;
+      const t = p & 7, c = p >> 3;
+      cv = document.createElement('canvas');
+      cv.width = size; cv.height = size;
+      const g = cv.getContext('2d');
+      if (S.pieces === 'xmas') {
+        if (!xmasBase.has(p)) xmasBase.set(p, drawXmasPiece(t, c));
+        const base = xmasBase.get(p);
+        let k = Math.floor(size / 32);
+        if (k < 1) k = size / 32;
+        const sz = 32 * k;
+        const ox = Math.round((size - sz) / 2), oy = Math.round((size - sz) / 2);
+        g.fillStyle = 'rgba(0,0,0,0.18)';
+        g.beginPath(); g.ellipse(size / 2, oy + sz * 0.96, sz * 0.32, sz * 0.05, 0, 0, Math.PI * 2); g.fill();
+        g.imageSmoothingEnabled = false;
+        g.drawImage(base, ox, oy, sz, sz);
+      } else {
+        drawVectorPiece(g, t, c, size, S.theme);
+      }
+      if (pieceCache.size > 400) pieceCache.clear();
+      pieceCache.set(key, cv);
+      return cv;
+    }
+
+    // =========================================================
+    //  STAV HRY
+    // =========================================================
+    let game = store.get('game', null);
+    if (!game || !Array.isArray(game.moves)) game = { startFen: START, moves: [], mode: 'cpu', human: 1, level: 4, result: null };
+    let sanCz = [], sanEn = [];
+    let flipped = game.mode === 'cpu' && game.human === 1;
+    let selected = -1, selMoves = [];
+    let cursor = 0x14; // e2
+    let showCursor = TV_MODE;
+    let lastMove = null;          // {from,to}
+    let anim = null;              // blikání tahu
+    let hintAnim = null;
+    let drag = null;
+    let thinking = false, thinkId = 0, thinkStart = 0, thinkTarget = 0;
+    // nejkratší doba „přemýšlení“ podle úrovně (ms) – 7 a 8 přemýšlí skutečně déle samy
+    const THINK_MS = [0, 600, 800, 1000, 1300, 1700, 2200, 2800, 3500];
+    let lastInfo = null;
+    let pendingPromo = null;
+
+    function replay() {
+      R.loadFen(game.startFen);
+      sanCz = []; sanEn = [];
+      lastMove = null;
+      for (const u of game.moves) {
+        const m = R.moveFromUci(u);
+        if (!m) break;
+        sanCz.push(R.san(m, true)); sanEn.push(R.san(m, false));
+        R.makeMove(m);
+        lastMove = { from: R.moveFrom(m), to: R.moveTo(m) };
+      }
+    }
+    function saveGame() { store.set('game', game); }
+    function cpuColor() { return game.mode === 'cpu' ? game.human ^ 1 : -1; }
+    function isCpuTurn() { return game.mode === 'cpu' && !game.result && R.sideToMove() === cpuColor(); }
+    function busy() { return !!anim || thinking || !!pendingPromo; }
+
+    // =========================================================
+    //  ENGINE VE WORKERU
+    // =========================================================
+    let worker = null, workerOk = true, fallbackEngine = null;
+    function makeWorker() {
+      try {
+        const code = $('engine-src').textContent + '\n' + $('worker-src').textContent;
+        const url = URL.createObjectURL(new Blob([code], { type: 'text/javascript' }));
+        worker = new Worker(url);
+        worker.onmessage = onWorkerMessage;
+        worker.onerror = () => { workerOk = false; };
+      } catch (e) {
+        workerOk = false; worker = null;
+      }
+    }
+    function resetWorker() {
+      if (worker) { worker.terminate(); worker = null; }
+      makeWorker();
+    }
+    function engineRequest(req) {
+      if (workerOk && worker) { worker.postMessage(req); return; }
+      // záloha bez workeru – počítá se v hlavním vlákně
+      setTimeout(() => {
+        if (!fallbackEngine) { fallbackEngine = createChessEngine(); fallbackEngine.ttInit(18); }
+        const E = fallbackEngine;
+        E.loadFen(req.startFen);
+        for (const u of req.moves) E.makeMove(E.moveFromUci(u));
+        const r = E.search({ level: req.level, time: req.time || 0, useBook: req.useBook !== false });
+        onWorkerMessage({ data: { type: 'best', id: req.id, move: E.moveToUci(r.move), score: r.score, depth: r.depth, nodes: r.nodes, book: !!r.book } });
+      }, 30);
+    }
+
+    let hintRequest = 0;
+    function onWorkerMessage(e) {
+      const d = e.data;
+      if (d.type === 'info' && d.id === thinkId && thinking) {
+        lastInfo = d;
+        renderThink();
+      } else if (d.type === 'best') {
+        if (d.id === hintRequest) { hintRequest = 0; showHint(d.move); return; }
+        if (d.id !== thinkId || !thinking) return;
+        if (d.book) lastInfo = { book: true };
+        else if (!lastInfo || lastInfo.depth !== d.depth) lastInfo = Object.assign({}, lastInfo || {}, { depth: d.depth, score: d.score, nodes: d.nodes });
+        // odstupňovaná doba přemýšlení – vyšší úroveň přemýšlí déle
+        let target = thinkTarget;
+        if (d.book) target = Math.min(target, 700 + Math.random() * 500);
+        if (d.forced) target = 500;
+        const wait = Math.max(0, target - (performance.now() - thinkStart));
+        setTimeout(() => {
+          if (d.id !== thinkId) return;
+          thinking = false;
+          const m = R.moveFromUci(d.move);
+          if (!m) { renderAll(); return; }
+          playMove(m, true);
+        }, wait);
+      }
+    }
+
+    function startThinking() {
+      thinking = true;
+      thinkId++;
+      thinkStart = performance.now();
+      const base = THINK_MS[game.level] || 1000;
+      thinkTarget = base * (0.75 + Math.random() * 0.5);
+      lastInfo = null;
+      renderAll();
+      engineRequest({ type: 'search', id: thinkId, startFen: game.startFen, moves: game.moves.slice(), level: game.level, czech: S.notation === 'cz' });
+    }
+    function cancelThinking() {
+      if (thinking || hintRequest) {
+        thinking = false; hintRequest = 0; thinkId++;
+        resetWorker();
+      }
+    }
+
+    // =========================================================
+    //  TAHY
+    // =========================================================
+    function playMove(m, fromCpu) {
+      clearSelection();
+      hintAnim = null;
+      const from = R.moveFrom(m), to = R.moveTo(m);
+      if (fromCpu && S.blink) {
+        const piece = R.pieceAt(from);
+        const promo = R.movePromo(m);
+        const captured = R.pieceAt(to);
+        anim = { m, from, to, piece, captured, promo, phase: 0, t0: performance.now() };
+        SFX.blinkTo();
+        return;
+      }
+      commitMove(m);
+    }
+
+    function commitMove(m) {
+      const cap = R.pieceAt(R.moveTo(m)) || (R.moveFlag(m) & 1);
+      sanCz.push(R.san(m, true)); sanEn.push(R.san(m, false));
+      const uci = R.moveToUci(m);
+      R.makeMove(m);
+      game.moves.push(uci);
+      lastMove = { from: R.moveFrom(m), to: R.moveTo(m) };
+      anim = null;
+      if (cap) SFX.capture(); else SFX.move();
+      const res = R.gameResult();
+      if (res) {
+        game.result = res;
+        saveGame();
+        renderAll();
+        setTimeout(showGameOver, 500);
+        return;
+      }
+      if (R.inCheck()) setTimeout(SFX.check, 120);
+      saveGame();
+      renderAll();
+      if (isCpuTurn()) setTimeout(startThinking, 60);
+    }
+
+    function clearSelection() { selected = -1; selMoves = []; }
+
+    function trySelect(sq) {
+      const p = R.pieceAt(sq);
+      if (p && (p >> 3) === R.sideToMove()) {
+        selected = sq;
+        selMoves = R.legalMoves().filter(m => R.moveFrom(m) === sq);
+        SFX.select();
+        return true;
+      }
+      return false;
+    }
+
+    function humanMoveTo(sq) {
+      const cands = selMoves.filter(m => R.moveTo(m) === sq);
+      if (!cands.length) return false;
+      if (cands.length > 1) {
+        // proměna pěšce
+        pendingPromo = cands;
+        openPromo();
+        return true;
+      }
+      playMove(cands[0], false);
+      return true;
+    }
+
+    function canHumanMove() {
+      if (game.result || busy()) return false;
+      if (game.mode === 'cpu' && R.sideToMove() !== game.human) return false;
+      return true;
+    }
+
+    function clickSquare(sq) {
+      hintAnim = null;
+      if (!canHumanMove()) return;
+      if (selected >= 0) {
+        if (sq === selected) { clearSelection(); return; }
+        if (humanMoveTo(sq)) return;
+        if (trySelect(sq)) return;
+        SFX.illegal();
+        clearSelection();
+        return;
+      }
+      if (!trySelect(sq)) {
+        const p = R.pieceAt(sq);
+        if (p) SFX.illegal();
+      }
+    }
+
+    // ---------- tlačítka ----------
+    function newGame(opts) {
+      cancelThinking();
+      anim = null; hintAnim = null; pendingPromo = null;
+      let human = opts.human;
+      if (human === 'r') human = Math.random() < 0.5 ? 0 : 1;
+      game = { startFen: START, moves: [], mode: opts.mode, human: +human || 0, level: opts.level, result: null };
+      flipped = game.mode === 'cpu' && game.human === 1;
+      cursor = (game.mode === 'cpu' && game.human === 1) ? 0x64 : 0x14;
+      $('side-note');
+      clearSelection();
+      lastInfo = null;
+      replay();
+      saveGame();
+      renderAll();
+      if (isCpuTurn()) setTimeout(startThinking, 300);
+    }
+
+    function undo() {
+      if (anim || pendingPromo) return;
+      cancelThinking();
+      hintAnim = null;
+      if (!game.moves.length) return;
+      game.moves.pop();
+      if (game.mode === 'cpu') {
+        // vrátit až k tahu hráče
+        R.loadFen(game.startFen);
+        for (const u of game.moves) R.makeMove(R.moveFromUci(u));
+        if (R.sideToMove() !== game.human && game.moves.length) game.moves.pop();
+      }
+      game.result = null;
+      clearSelection();
+      lastInfo = null;
+      replay();
+      saveGame();
+      SFX.move();
+      renderAll();
+      if (isCpuTurn()) setTimeout(startThinking, 200); // hráč hraje černými a vrátil úplně první tah
+    }
+
+    function requestHint() {
+      if (!canHumanMove()) return;
+      hintRequest = ++thinkId;
+      $('think').classList.remove('idle');
+      $('think').innerHTML = 'FINDING A HINT…';
+      engineRequest({ type: 'search', id: hintRequest, startFen: game.startFen, moves: game.moves.slice(), level: 6, czech: S.notation === 'cz' });
+    }
+    function showHint(uci) {
+      const m = R.moveFromUci(uci);
+      if (!m) { renderAll(); return; }
+      hintAnim = { from: R.moveFrom(m), to: R.moveTo(m), t0: performance.now() };
+      SFX.hint();
+      $('think').classList.remove('idle');
+      $('think').innerHTML = 'HINT: <b>' + R.san(m, S.notation === 'cz') + '</b>';
+    }
+
+    function resign() {
+      if (game.result || !game.moves.length) return;
+      cancelThinking();
+      const loser = game.mode === 'cpu' ? game.human : R.sideToMove();
+      game.result = { result: loser === 0 ? '0-1' : '1-0', reason: 'resign', loser };
+      saveGame();
+      renderAll();
+      showGameOver();
+    }
+
+    // =========================================================
+    //  VYKRESLENÍ ŠACHOVNICE
+    // =========================================================
+    const canvas = $('board');
+    const ctx = canvas.getContext('2d');
+    let boardPx = 512, sqPx = 64;
+
+    function layoutBoard() {
+      const box = $('board-box');
+      const frame = $('board-frame');
+      const pad = 2 * (8 + 3); // vnitřní okraj rámu + rámeček
+      const portrait = getComputedStyle($('main')).flexDirection === 'column';
+      let w = box.clientWidth, h = box.clientHeight;
+      if (portrait) {
+        // na výšku: šachovnice přes celou šířku, ale ať zbyde místo na panel
+        const appH = $('main').clientHeight;
+        h = Math.max(200, appH - (appH < 700 ? 268 : 240));
+      }
+      let size = Math.floor(Math.min(w, h) - pad);
+      size = Math.max(160, size);
+      size -= size % 8;
+      const dpr = Math.min(window.devicePixelRatio || 1, 3);
+      canvas.style.width = size + 'px';
+      canvas.style.height = size + 'px';
+      boardPx = Math.round(size * dpr);
+      boardPx -= boardPx % 8;
+      canvas.width = boardPx; canvas.height = boardPx;
+      sqPx = boardPx / 8;
+      if (portrait) box.style.height = (size + pad) + 'px';
+      else box.style.height = '';
+      void frame;
+    }
+
+    function sqToXY(sq) {
+      const f = sq & 7, r = sq >> 4;
+      const c = flipped ? 7 - f : f;
+      const row = flipped ? r : 7 - r;
+      return [c * sqPx, row * sqPx];
+    }
+    function xyToSq(x, y) {
+      const c = Math.floor(x / sqPx), row = Math.floor(y / sqPx);
+      if (c < 0 || c > 7 || row < 0 || row > 7) return -1;
+      const f = flipped ? 7 - c : c;
+      const r = flipped ? row : 7 - row;
+      return (r << 4) | f;
+    }
+
+    function drawPiece(p, x, y, size) {
+      if (!p) return;
+      ctx.drawImage(pieceImage(p, size), Math.round(x), Math.round(y));
+    }
+
+    function fillSq(sq, color) {
+      const [x, y] = sqToXY(sq);
+      ctx.fillStyle = color;
+      ctx.fillRect(x, y, sqPx, sqPx);
+    }
+    function frameSq(sq, color, w) {
+      const [x, y] = sqToXY(sq);
+      ctx.fillStyle = color;
+      const t = Math.max(2, Math.round(w * sqPx / 64));
+      ctx.fillRect(x, y, sqPx, t); ctx.fillRect(x, y + sqPx - t, sqPx, t);
+      ctx.fillRect(x, y, t, sqPx); ctx.fillRect(x + sqPx - t, y, t, sqPx);
+    }
+    function cornersSq(sq, color) {
+      const [x, y] = sqToXY(sq);
+      const t = Math.max(2, Math.round(sqPx / 16)), l = Math.round(sqPx / 3.2);
+      ctx.fillStyle = color;
+      [[x, y, 1, 1], [x + sqPx, y, -1, 1], [x, y + sqPx, 1, -1], [x + sqPx, y + sqPx, -1, -1]].forEach(([cx, cy, dx, dy]) => {
+        ctx.fillRect(dx > 0 ? cx : cx - l, dy > 0 ? cy : cy - t, l, t);
+        ctx.fillRect(dx > 0 ? cx : cx - t, dy > 0 ? cy : cy - l, t, l);
+      });
+    }
+
+    function draw(now) {
+      const th = THEMES[S.theme];
+      ctx.imageSmoothingEnabled = false;
+      // pole
+      for (let r = 0; r < 8; r++) {
+        for (let f = 0; f < 8; f++) {
+          const sq = (r << 4) | f;
+          fillSq(sq, ((r + f) & 1) ? th.light : th.dark);
+        }
+      }
+      // poslední tah
+      if (lastMove && !anim) {
+        fillSq(lastMove.from, 'rgba(255, 214, 70, 0.33)');
+        fillSq(lastMove.to, 'rgba(255, 214, 70, 0.45)');
+      }
+      // šach
+      if (!anim && R.inCheck()) {
+        const k = R.kingSquare(R.sideToMove());
+        const a = 0.35 + 0.25 * Math.sin(now / 120);
+        fillSq(k, `rgba(255, 40, 30, ${a.toFixed(2)})`);
+      }
+      // rada – bliká
+      if (hintAnim) {
+        const on = Math.floor((now - hintAnim.t0) / 260) % 2 === 0;
+        if (now - hintAnim.t0 > 4200) hintAnim = null;
+        else if (on) { fillSq(hintAnim.from, 'rgba(60, 220, 255, 0.45)'); fillSq(hintAnim.to, 'rgba(60, 220, 255, 0.65)'); }
+      }
+      // vybraná figura a možné tahy
+      if (selected >= 0) {
+        fillSq(selected, 'rgba(120, 255, 120, 0.38)');
+        for (const m of selMoves) {
+          const to = R.moveTo(m);
+          const [x, y] = sqToXY(to);
+          if (R.pieceAt(to)) cornersSq(to, 'rgba(20, 120, 20, 0.85)');
+          else {
+            const d = Math.round(sqPx / 4.5);
+            ctx.fillStyle = 'rgba(20, 110, 20, 0.7)';
+            ctx.fillRect(Math.round(x + (sqPx - d) / 2), Math.round(y + (sqPx - d) / 2), d, d);
+          }
+        }
+      }
+      // figury
+      for (let r = 0; r < 8; r++) {
+        for (let f = 0; f < 8; f++) {
+          const sq = (r << 4) | f;
+          let p = R.pieceAt(sq);
+          if (!p) continue;
+          if (anim && sq === anim.from) continue;
+          if (drag && drag.moved && sq === drag.from) continue;
+          const [x, y] = sqToXY(sq);
+          drawPiece(p, x, y, sqPx);
+        }
+      }
+      // blikání tahu počítače: figura přeskakuje mezi polem odkud a kam
+      if (anim) {
+        const PH = 215, PHASES = 6;
+        const ph = Math.floor((now - anim.t0) / PH);
+        if (ph !== anim.phase) {
+          anim.phase = ph;
+          if (ph < PHASES) (ph % 2 === 0 ? SFX.blinkTo : SFX.blinkFrom)();
+        }
+        if (ph >= PHASES) {
+          const m = anim.m;
+          anim = null;
+          commitMove(m);
+        } else {
+          const atTo = ph % 2 === 0;
+          const shown = anim.promo && atTo ? (anim.promo | (anim.piece & 8)) : anim.piece;
+          if (atTo) {
+            if (anim.captured) fillSq(anim.to, (((anim.to >> 4) + (anim.to & 7)) & 1) ? th.light : th.dark);
+            const [x, y] = sqToXY(anim.to);
+            drawPiece(shown, x, y, sqPx);
+          } else {
+            const [x, y] = sqToXY(anim.from);
+            drawPiece(anim.piece, x, y, sqPx);
+          }
+          frameSq(anim.to, 'rgba(255, 214, 70, 0.9)', 3);
+        }
+      }
+      // souřadnice
+      const fs = Math.max(7, Math.round(sqPx / 8));
+      ctx.font = `${fs}px 'Press Start 2P', monospace`;
+      ctx.textBaseline = 'top';
+      for (let i = 0; i < 8; i++) {
+        const fileSq = flipped ? (7 << 4) | (7 - i) : i;          // spodní řada
+        const [fx, fy] = sqToXY(fileSq);
+        const fileLight = (((fileSq >> 4) + (fileSq & 7)) & 1) === 1;
+        ctx.fillStyle = fileLight ? th.coord[0] : th.coord[1];
+        ctx.fillText('abcdefgh'[fileSq & 7], fx + sqPx - fs - 1, fy + sqPx - fs - 1);
+        const rankSq = flipped ? (i << 4) | 7 : ((7 - i) << 4);   // levý sloupec
+        const [rx, ry] = sqToXY(rankSq);
+        const rankLight = (((rankSq >> 4) + (rankSq & 7)) & 1) === 1;
+        ctx.fillStyle = rankLight ? th.coord[0] : th.coord[1];
+        ctx.fillText(String((rankSq >> 4) + 1), rx + 2, ry + 2);
+      }
+      // kurzor pro klávesnici/ovladač
+      if (showCursor && !game.result) {
+        const on = Math.floor(now / 380) % 2 === 0;
+        cornersSq(cursor, on ? '#ffffff' : '#ffc14d');
+      }
+      // tažená figura
+      if (drag && drag.moved) {
+        const s = sqPx * 1.15;
+        drawPiece(R.pieceAt(drag.from), drag.x - s / 2, drag.y - s / 2 - sqPx * 0.15, s);
+      }
+    }
+
+    // padající sníh v pozadí
+    const snowCv = $('snow'), snowCtx = snowCv.getContext('2d');
+    let flakes = [], snowW = 0, snowH = 0;
+    function layoutSnow() {
+      const k = 3; // velikost „pixelu“ sněhu
+      snowW = Math.ceil(window.innerWidth / k); snowH = Math.ceil(window.innerHeight / k);
+      snowCv.width = snowW; snowCv.height = snowH;
+      const n = Math.round(snowW * snowH / 900);
+      flakes = [];
+      for (let i = 0; i < n; i++) flakes.push({ x: Math.random() * snowW, y: Math.random() * snowH, v: 0.15 + Math.random() * 0.35, ph: Math.random() * 6.28, s: Math.random() < 0.18 ? 2 : 1 });
+    }
+    function drawSnow(now) {
+      snowCtx.clearRect(0, 0, snowW, snowH);
+      if (!S.snow) return;
+      for (const f of flakes) {
+        f.y += f.v;
+        if (f.y > snowH) { f.y = -2; f.x = Math.random() * snowW; }
+        const x = Math.round(f.x + Math.sin(now / 1400 + f.ph) * 3);
+        snowCtx.fillStyle = f.s > 1 ? 'rgba(255,255,255,0.85)' : 'rgba(220,235,255,0.6)';
+        snowCtx.fillRect(x, Math.round(f.y), f.s, f.s);
+      }
+    }
+    let lastFrame = 0;
+    function loop(now) {
+      requestAnimationFrame(loop);
+      if (now - lastFrame < 30) return;
+      lastFrame = now;
+      draw(now);
+      drawSnow(now);
+    }
+
+    // =========================================================
+    //  PANEL
+    // =========================================================
+    function fmtScore(score, engineColor) {
+      let s = engineColor === 0 ? score : -score; // z pohledu bílého
+      if (Math.abs(s) > R.MATE_BOUND) {
+        const n = Math.ceil((R.MATE - Math.abs(s)) / 2);
+        return (s > 0 ? 'ICE' : 'SANTA') + ' MATES IN ' + n;
+      }
+      const v = (s / 100).toFixed(2).replace('.', ',');
+      return (s > 0 ? '+' : '') + v;
+    }
+
+    function renderThink() {
+      const el = $('think');
+      if (hintRequest) return;
+      if (thinking) {
+        el.classList.remove('idle');
+        if (!lastInfo) { el.innerHTML = '▒ THINKING ▒'; return; }
+        el.innerHTML = `▒ THINKING ▒ DEPTH ${lastInfo.depth} · ${lastInfo.nodes.toLocaleString('en-US')} POSITIONS · ${fmtScore(lastInfo.score, R.sideToMove())}` +
+          (lastInfo.pv && lastInfo.pv.length ? `<span class="pv">${lastInfo.pv.join(' ')}</span>` : '');
+        return;
+      }
+      el.classList.add('idle');
+      if (game.mode === 'pvp') { el.innerHTML = 'TWO PLAYERS · ' + (game.moves.length ? 'GAME IN PROGRESS' : 'READY'); return; }
+      if (lastInfo && lastInfo.book) { el.innerHTML = 'COMPUTER: OPENING BOOK MOVE'; return; }
+      if (lastInfo && lastInfo.depth) {
+        el.innerHTML = `LAST: DEPTH ${lastInfo.depth} · ${fmtScore(lastInfo.score, cpuColor())}` +
+          (lastInfo.pv && lastInfo.pv.length ? `<span class="pv">${lastInfo.pv.join(' ')}</span>` : '');
+        return;
+      }
+      el.innerHTML = `COMPUTER: ${game.level} · ${LEVEL_NAMES[game.level]} (${LEVEL_DESC[game.level]})`;
+    }
+
+    function renderStatus() {
+      const st = $('status');
+      st.classList.remove('check');
+      const side = R.sideToMove();
+      if (game.result) {
+        st.textContent = resultTitle(game.result);
+      } else if (game.mode === 'cpu') {
+        if (side === game.human) {
+          st.textContent = R.inCheck() ? 'CHECK! YOUR MOVE' : 'YOUR MOVE';
+        } else st.textContent = R.inCheck() ? 'CHECK! COMPUTER TO MOVE' : 'COMPUTER TO MOVE';
+      } else {
+        st.textContent = (R.inCheck() ? 'CHECK! ' : '') + (side === 0 ? SIDE_ICE : SIDE_SANTA) + ' TO MOVE';
+      }
+      if (!game.result && R.inCheck()) st.classList.add('check');
+      const w = $('pl-white'), b = $('pl-black');
+      if (game.mode === 'cpu') {
+        const cpuName = `COMPUTER (${game.level})`;
+        w.textContent = '❄ ' + (game.human === 0 ? 'YOU' : cpuName);
+        b.textContent = '🎅 ' + (game.human === 1 ? 'YOU' : cpuName);
+      } else { w.textContent = '❄ ICE KINGDOM'; b.textContent = '🎅 SANTA'; }
+      w.classList.toggle('tomove', !game.result && side === 0);
+      b.classList.toggle('tomove', !game.result && side === 1);
+    }
+
+    function renderMoves() {
+      const el = $('moves');
+      if (!el) return;
+      const list = S.notation === 'cz' ? sanCz : sanEn;
+      let html = '';
+      for (let i = 0; i < list.length; i += 2) {
+        html += `<span class="num">${i / 2 + 1}.</span><span class="mv${i === list.length - 1 ? ' last' : ''}">${list[i]}</span><span class="mv${i + 1 === list.length - 1 ? ' last' : ''}">${list[i + 1] || ''}</span>`;
+      }
+      el.innerHTML = html;
+      el.scrollTop = el.scrollHeight;
+    }
+
+    function renderCaptured() {
+      const counts = [[0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0]];
+      for (let r = 0; r < 8; r++) for (let f = 0; f < 8; f++) {
+        const p = R.pieceAt((r << 4) | f);
+        if (p) counts[p >> 3][p & 7]++;
+      }
+      const FULL = [0, 8, 2, 2, 2, 1, 1];
+      const VAL = [0, 1, 3, 3, 5, 9, 0];
+      let mat = [0, 0];
+      for (let c = 0; c < 2; c++) for (let t = 1; t <= 5; t++) mat[c] += counts[c][t] * VAL[t];
+      // řádek „bílý sebral“ = chybějící černé figury
+      [[0, 'cap-white'], [1, 'cap-black']].forEach(([c, id]) => {
+        const el = $(id);
+        el.innerHTML = '';
+        const them = c ^ 1;
+        for (let t = 5; t >= 1; t--) {
+          const missing = Math.max(0, FULL[t] - counts[them][t]);
+          for (let k = 0; k < missing; k++) {
+            const cv = document.createElement('canvas');
+            cv.width = 40; cv.height = 40;
+            cv.getContext('2d').drawImage(pieceImage(them * 8 + t, 40), 0, 0);
+            el.appendChild(cv);
+          }
+        }
+        const diff = mat[c] - mat[them];
+        if (diff > 0) {
+          const s = document.createElement('span');
+          s.textContent = ' +' + diff;
+          el.appendChild(s);
+        }
+      });
+    }
+
+    function renderButtons() {
+      $('btn-undo').disabled = !game.moves.length || !!anim;
+      $('btn-hint').disabled = !canHumanMove();
+    }
+
+    function renderAll() {
+      renderStatus();
+      renderThink();
+      renderMoves();
+      renderCaptured();
+      renderButtons();
+    }
+
+    // =========================================================
+    //  OKNA
+    // =========================================================
+    let openOverlay = null;
+    function showOverlay(id) {
+      document.querySelectorAll('.overlay.show').forEach(o => o.classList.remove('show'));
+      openOverlay = id ? $(id) : null;
+      if (openOverlay) {
+        openOverlay.classList.add('show');
+        const first = openOverlay.querySelector('.opt.sel, .btn, .opt');
+        if (first && (document.body.classList.contains('kb-nav') || TV_MODE)) first.focus();
+      }
+    }
+    function closeOverlay() {
+      showOverlay(null);
+      if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+    }
+
+    // Nová hra
+    const newOpts = { mode: game.mode || 'cpu', human: String(game.human === undefined ? 1 : game.human), level: game.level || 4 };
+    function renderNewOpts() {
+      document.querySelectorAll('#opt-mode .opt').forEach(b => b.classList.toggle('sel', b.dataset.v === newOpts.mode));
+      document.querySelectorAll('#opt-color .opt').forEach(b => b.classList.toggle('sel', b.dataset.v === newOpts.human));
+      $('cpu-opts').style.display = newOpts.mode === 'cpu' ? '' : 'none';
+      $('level-name').innerHTML = newOpts.level + ' · ' + LEVEL_NAMES[newOpts.level] + '<small>' + LEVEL_DESC[newOpts.level] + '</small>';
+    }
+    function openNew() { renderNewOpts(); showOverlay('ov-new'); }
+    document.querySelectorAll('#opt-mode .opt').forEach(b => b.addEventListener('click', () => { newOpts.mode = b.dataset.v; renderNewOpts(); SFX.select(); }));
+    document.querySelectorAll('#opt-color .opt').forEach(b => b.addEventListener('click', () => { newOpts.human = b.dataset.v; renderNewOpts(); SFX.select(); }));
+    $('lvl-down').addEventListener('click', () => { newOpts.level = Math.max(1, newOpts.level - 1); renderNewOpts(); SFX.select(); });
+    $('lvl-up').addEventListener('click', () => { newOpts.level = Math.min(8, newOpts.level + 1); renderNewOpts(); SFX.select(); });
+    $('btn-start').addEventListener('click', () => { closeOverlay(); newGame(newOpts); });
+
+    // Menu
+    $('btn-menu').addEventListener('click', () => showOverlay('ov-menu'));
+    $('m-resume').addEventListener('click', closeOverlay);
+    $('m-new').addEventListener('click', openNew);
+    $('btn-new').addEventListener('click', openNew);
+    $('m-undo').addEventListener('click', () => { closeOverlay(); undo(); });
+    $('btn-undo').addEventListener('click', undo);
+    $('m-hint').addEventListener('click', () => { closeOverlay(); requestHint(); });
+    $('btn-hint').addEventListener('click', requestHint);
+    function flip() { flipped = !flipped; SFX.select(); }
+    $('m-flip').addEventListener('click', () => { closeOverlay(); flip(); });
+    $('btn-flip').addEventListener('click', flip);
+    $('m-resign').addEventListener('click', () => { closeOverlay(); resign(); });
+    $('m-about').addEventListener('click', () => showOverlay('ov-about'));
+    // legenda figur
+    const LEGEND = [
+      [1, 'Pawn', 'Snowman', 'Gingerbread Man'],
+      [4, 'Rook', 'Ice Obelisk', 'Chimney'],
+      [2, 'Knight', 'Ice Horse', 'Reindeer'],
+      [3, 'Bishop', 'Icicle Mage', 'Elf with Slingshot'],
+      [5, 'Queen', 'Snow Queen', 'Angel'],
+      [6, 'King', 'King Frost', 'Santa']
+    ];
+    function openLegend() {
+      const box = $('legend');
+      box.innerHTML = '<div class="lg-head">🎅 SANTA<br>AND FRIENDS</div><div class="lg-head">❄ ICE<br>KINGDOM</div>';
+      for (const [t, role, ice, santa] of LEGEND) {
+        for (const [c, name] of [[1, santa], [0, ice]]) {
+          const d = document.createElement('div');
+          d.className = 'lg';
+          const cv = document.createElement('canvas');
+          cv.width = 96; cv.height = 96;
+          cv.getContext('2d').drawImage(pieceImage(c * 8 + t, 96), 0, 0);
+          d.appendChild(cv);
+          const sp = document.createElement('span');
+          sp.innerHTML = name + '<small>' + role + '</small>';
+          d.appendChild(sp);
+          box.appendChild(d);
+        }
+      }
+      showOverlay('ov-legend');
+    }
+    $('m-legend').addEventListener('click', openLegend);
+    $('btn-legend-close').addEventListener('click', () => showOverlay('ov-menu'));
+    $('btn-about-close').addEventListener('click', () => showOverlay('ov-menu'));
+
+    // Nastavení
+    const SET_GROUPS = [['set-theme', 'theme', v => v], ['set-pieces', 'pieces', v => v], ['set-blink', 'blink', v => v === '1'], ['set-notation', 'notation', v => v], ['set-sound', 'sound', v => v === '1'], ['set-snow', 'snow', v => v === '1'], ['set-crt', 'crt', v => v === '1']];
+    function renderSettings() {
+      for (const [id, key] of SET_GROUPS) {
+        document.querySelectorAll('#' + id + ' .opt').forEach(b => {
+          const v = typeof S[key] === 'boolean' ? (S[key] ? '1' : '0') : S[key];
+          b.classList.toggle('sel', b.dataset.v === v);
+        });
+      }
+    }
+    for (const [id, key, conv] of SET_GROUPS) {
+      document.querySelectorAll('#' + id + ' .opt').forEach(b => b.addEventListener('click', () => {
+        S[key] = conv(b.dataset.v);
+        applySettings(); renderSettings(); SFX.select();
+      }));
+    }
+    $('m-settings').addEventListener('click', () => { renderSettings(); showOverlay('ov-settings'); });
+    $('btn-settings-close').addEventListener('click', () => showOverlay('ov-menu'));
+
+    // Proměna
+    function openPromo() {
+      const box = $('promo-choices');
+      box.innerHTML = '';
+      const color = R.sideToMove();
+      const names = false ? {} : { 5: 'Queen', 4: 'Rook', 3: 'Bishop', 2: 'Knight' };
+      [5, 4, 3, 2].forEach(t => {
+        const b = document.createElement('button');
+        b.type = 'button'; b.className = 'opt'; b.title = names[t];
+        const cv = document.createElement('canvas');
+        cv.width = 112; cv.height = 112;
+        cv.getContext('2d').drawImage(pieceImage(color * 8 + t, 112), 0, 0);
+        b.appendChild(cv);
+        b.addEventListener('click', () => {
+          const m = pendingPromo.find(x => R.movePromo(x) === t);
+          pendingPromo = null;
+          closeOverlay();
+          if (m) playMove(m, false);
+        });
+        box.appendChild(b);
+      });
+      showOverlay('ov-promo');
+    }
+
+    // Konec hry
+    function resultTitle(res) {
+      if (res.reason === 'mate' || res.reason === 'resign') {
+        const winner = res.result === '1-0' ? 0 : 1;
+        if (game.mode === 'cpu') return winner === game.human ? 'YOU WIN!' : 'COMPUTER WINS';
+        return winner === 0 ? 'THE ICE KINGDOM WINS' : 'SANTA WINS!';
+      }
+      return 'DRAW';
+    }
+    function showGameOver() {
+      const res = game.result;
+      if (!res) return;
+      const reasons = {
+        mate: 'Checkmate!', resign: 'Game resigned.', stalemate: 'Stalemate – the side to move has no legal move.',
+        repetition: 'The same position occurred three times.', fifty: 'Fifty moves without a capture or pawn move.',
+        material: 'Neither side has enough pieces left to checkmate.'
+      };
+      $('over-title').textContent = resultTitle(res);
+      const winner = res.result === '1-0' ? 0 : (res.result === '0-1' ? 1 : -1);
+      const flavor = winner === 1 ? 'Santa and friends saved Christmas! 🎁' : (winner === 0 ? 'The Ice Kingdom froze Christmas! ❄' : 'A Christmas truce. ☃');
+      $('over-text').innerHTML = reasons[res.reason] + ' (' + res.result.replace('1/2-1/2', '½–½') + ')<br>' + flavor;
+      if (winner < 0) SFX.draw();
+      else if (game.mode === 'cpu' && winner !== game.human) SFX.lose();
+      else SFX.win();
+      showOverlay('ov-over');
+    }
+    $('over-new').addEventListener('click', openNew);
+    $('over-look').addEventListener('click', closeOverlay);
+
+    // zavření okna kliknutím mimo dialog (kromě proměny)
+    document.querySelectorAll('.overlay').forEach(o => o.addEventListener('pointerdown', (e) => {
+      if (e.target === o && o.id !== 'ov-promo') closeOverlay();
+    }));
+
+    // =========================================================
+    //  OVLÁDÁNÍ – myš / dotyk
+    // =========================================================
+    function evPos(e) {
+      const r = canvas.getBoundingClientRect();
+      return [(e.clientX - r.left) * boardPx / r.width, (e.clientY - r.top) * boardPx / r.height];
+    }
+    canvas.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      document.body.classList.remove('kb-nav');
+      if (!TV_MODE) showCursor = false;
+      const [x, y] = evPos(e);
+      const sq = xyToSq(x, y);
+      if (sq < 0) return;
+      const p = R.pieceAt(sq);
+      if (canHumanMove() && p && (p >> 3) === R.sideToMove() && sq !== selected) {
+        // začátek tažení vlastní figury
+        clickSquare(sq);
+        drag = { from: sq, x, y, sx: x, sy: y, moved: false, id: e.pointerId };
+        try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
+        return;
+      }
+      if (canHumanMove() && sq === selected && p) {
+        drag = { from: sq, x, y, sx: x, sy: y, moved: false, id: e.pointerId, wasSelected: true };
+        try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
+        return;
+      }
+      clickSquare(sq);
+    });
+    canvas.addEventListener('pointermove', (e) => {
+      if (!drag || e.pointerId !== drag.id) return;
+      const [x, y] = evPos(e);
+      drag.x = x; drag.y = y;
+      if (!drag.moved && Math.hypot(x - drag.sx, y - drag.sy) > sqPx * 0.25) drag.moved = true;
+    });
+    function endDrag(e) {
+      if (!drag || e.pointerId !== drag.id) return;
+      const d = drag;
+      drag = null;
+      if (!d.moved) {
+        if (d.wasSelected) clearSelection(); // klepnutí na už vybranou figuru = zrušit
+        return;
+      }
+      const [x, y] = evPos(e);
+      const sq = xyToSq(x, y);
+      if (sq < 0 || sq === d.from) return;
+      if (selected === d.from && !humanMoveTo(sq)) { SFX.illegal(); }
+    }
+    canvas.addEventListener('pointerup', endDrag);
+    canvas.addEventListener('pointercancel', (e) => { if (drag && e.pointerId === drag.id) drag = null; });
+    canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+
+    // =========================================================
+    //  OVLÁDÁNÍ – klávesnice / TV ovladač
+    // =========================================================
+    function moveFocus(dir) {
+      const items = [...openOverlay.querySelectorAll('.btn, .opt')].filter(b => b.offsetParent !== null && !b.disabled);
+      if (!items.length) return;
+      const cur = document.activeElement;
+      if (!items.includes(cur)) { items[0].focus(); return; }
+      const r0 = cur.getBoundingClientRect();
+      const cx = r0.left + r0.width / 2, cy = r0.top + r0.height / 2;
+      let best = null, bestD = Infinity;
+      for (const b of items) {
+        if (b === cur) continue;
+        const r = b.getBoundingClientRect();
+        const x = r.left + r.width / 2, y = r.top + r.height / 2;
+        const dx = x - cx, dy = y - cy;
+        let ok;
+        if (dir === 'up') ok = dy < -4; else if (dir === 'down') ok = dy > 4;
+        else if (dir === 'left') ok = dx < -4 && Math.abs(dy) < r0.height; else ok = dx > 4 && Math.abs(dy) < r0.height;
+        if (!ok) continue;
+        const dist = (dir === 'up' || dir === 'down') ? Math.abs(dy) * 3 + Math.abs(dx) : Math.abs(dx) + Math.abs(dy) * 3;
+        if (dist < bestD) { bestD = dist; best = b; }
+      }
+      if (best) best.focus();
+    }
+
+    function back() {
+      if (openOverlay) {
+        if (openOverlay.id === 'ov-promo') return true;
+        if (openOverlay.id === 'ov-settings' || openOverlay.id === 'ov-about' || openOverlay.id === 'ov-legend') { showOverlay('ov-menu'); return true; }
+        if (openOverlay.id === 'ov-menu') { closeOverlay(); return true; }
+        closeOverlay();
+        return true;
+      }
+      if (selected >= 0) { clearSelection(); return true; }
+      showOverlay('ov-menu');
+      return true;
+    }
+    window.chessBack = back; // pro aplikaci na Android TV
+
+    window.addEventListener('keydown', (e) => {
+      const k = e.key;
+      const dirs = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' };
+      if (dirs[k] || k === 'Enter' || k === ' ' || k === 'Escape' || k === 'Backspace') {
+        document.body.classList.add('kb-nav');
+      }
+      if (openOverlay) {
+        if (dirs[k]) {
+          e.preventDefault();
+          // šipky vlevo/vpravo mění sílu v okně Nová hra
+          if (openOverlay.id === 'ov-new' && document.activeElement && ['lvl-down', 'lvl-up', 'level-name'].includes(document.activeElement.id) && (k === 'ArrowLeft' || k === 'ArrowRight')) {
+            $(k === 'ArrowLeft' ? 'lvl-down' : 'lvl-up').click();
+            return;
+          }
+          moveFocus(dirs[k]);
+          return;
+        }
+        if (k === 'Escape' || k === 'Backspace') { e.preventDefault(); back(); }
+        return; // Enter obslouží samo tlačítko
+      }
+      if (dirs[k]) {
+        e.preventDefault();
+        showCursor = true;
+        hintAnim = null;
+        let f = cursor & 7, r = cursor >> 4;
+        const sgn = flipped ? -1 : 1;
+        if (k === 'ArrowUp') r += sgn; else if (k === 'ArrowDown') r -= sgn;
+        else if (k === 'ArrowRight') f += sgn; else f -= sgn;
+        f = Math.max(0, Math.min(7, f)); r = Math.max(0, Math.min(7, r));
+        cursor = (r << 4) | f;
+        return;
+      }
+      if (k === 'Enter' || k === ' ') {
+        e.preventDefault();
+        if (!showCursor) { showCursor = true; return; }
+        clickSquare(cursor);
+        return;
+      }
+      if (k === 'Escape' || k === 'Backspace') { e.preventDefault(); back(); }
+    });
+
+    // =========================================================
+    //  START
+    // =========================================================
+    makeWorker();
+    buildSprites();
+    applySettings();
+    replay();
+    if (game.mode === 'cpu' && R.sideToMove() !== undefined) {
+      const k = R.kingSquare(game.human);
+      cursor = game.human === 0 ? 0x14 : 0x64;
+      void k;
+    }
+    layoutBoard();
+    renderAll();
+    layoutSnow();
+    window.addEventListener('resize', () => { layoutBoard(); layoutSnow(); });
+    requestAnimationFrame(loop);
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => layoutBoard());
+    if (!game.moves.length && !store.get('seenNew', false)) {
+      store.set('seenNew', true);
+      openNew();
+    } else if (game.result) {
+      // dohraná partie – jen ukázat výsledek ve stavovém řádku
+    } else if (isCpuTurn()) {
+      setTimeout(startThinking, 400);
+    }
+
+    // pro testy
+    window.__chess = { R, openLegend, get game() { return game; }, get thinking() { return thinking; }, get anim() { return anim; }, clickSquare, newGame, undo, get selected() { return selected; } };
+  })();
+  </script>
+  <script>
+    // Webová aplikace: ikona na ploše a hraní bez internetu
+    if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost') && !/XmasChessTV|RetroChessTV/i.test(navigator.userAgent)) {
+      window.addEventListener('load', function () { navigator.serviceWorker.register('../sw.js').catch(function () {}); });
+    }
+  </script>
+</body>
+</html>
